@@ -210,6 +210,7 @@ let playerStates = {};
 let raceStartTime = null;
 
 function startRace() {
+  gameState.phase = 'racing';
   document.getElementById('lobby').style.display = 'none';
   canvas.style.display = 'block';
   document.getElementById('hud').style.display = 'block';
@@ -537,6 +538,10 @@ function initThreeJS() {
   dirLight.position.set(1000, 2000, 1000);
   dirLight.castShadow = true;
   scene.add(dirLight);
+
+  const gridHelper = new THREE.GridHelper(WORLD_SIZE * 3, 100, 0x444444, 0x222222);
+  gridHelper.position.set(WORLD_SIZE/2, -0.5, WORLD_SIZE/2);
+  scene.add(gridHelper);
 
   renderer = new THREE.WebGLRenderer({ antialias: true, canvas: document.getElementById('canvas') });
   renderer.setSize(window.innerWidth, window.innerHeight);
