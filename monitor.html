@@ -148,7 +148,7 @@ ws.onmessage = (e) => {
   const msg = JSON.parse(e.data);
   switch(msg.type) {
     case 'game_state': gameState = msg.state; updateLobbyUI(); break;
-    case 'player_joined': gameState.players[msg.id]={id:msg.id,name:msg.name,color:msg.color,isAdmin:msg.isAdmin,x:0,y:0,angle:0,lap:0,checkpoint:-1,finished:false}; updateLobbyUI(); break;
+    case 'player_joined': gameState.players[msg.id]={id:msg.id,name:msg.name,color:msg.color,isAdmin:msg.isAdmin,isBot:msg.isBot,difficulty:msg.difficulty,x:0,y:0,angle:0,lap:0,checkpoint:-1,finished:false}; updateLobbyUI(); break;
     case 'player_left': delete gameState.players[msg.id]; updateLobbyUI(); break;
     case 'settings_changed': gameState.map=msg.map; gameState.laps=msg.laps; updateLobbyUI(); break;
     case 'countdown': showCountdown(msg.value); break;
@@ -175,7 +175,11 @@ function updateLobbyUI() {
     const p=pList[i];
     const div=document.createElement('div');
     div.className='player-slot';
-    if(p){div.innerHTML=`<div class="player-dot" style="background:${p.color}"></div><span class="player-name">${p.name}${p.isAdmin?'<span class="admin-badge">ADMIN</span>':''}</span>`;}
+    if(p){
+      const badge = p.isAdmin ? '<span class="admin-badge">ADMIN</span>' : '';
+      const botBadge = p.isBot ? `<span class="admin-badge" style="background:#88aacc">BOT (${p.difficulty.toUpperCase()})</span>` : '';
+      div.innerHTML=`<div class="player-dot" style="background:${p.color}"></div><span class="player-name">${p.name}${badge}${botBadge}</span>`;
+    }
     else{div.innerHTML=`<div class="player-dot" style="background:#223"></div><span class="empty-slot">Empty slot</span>`;}
     pl.appendChild(div);
   }
@@ -222,6 +226,7 @@ function startRace() {
     const sp = track.startPositions[i % track.startPositions.length];
     playerStates[p.id] = {
       id: p.id, name: p.name, color: p.color,
+      isBot: p.isBot, difficulty: p.difficulty,
       x: sp.x, y: sp.y, angle: sp.angle,
       vx: 0, vy: 0, speed: 0,
       lap: 0, checkpoint: -1,
@@ -266,7 +271,45 @@ function updatePhysics(dt) {
 
   for (const [id, ps] of Object.entries(playerStates)) {
     if (ps.finished) continue;
-    const inp = inputs[id] || { gas:false, brake:false, steering:0 };
+    
+    let inp = { gas:false, brake:false, steering:0 };
+    let botParams = { maxSpdMult: 1 };
+    
+    if (ps.isBot) {
+      // Bot AI
+      const diffParams = {
+        easy: { lookahead: 10, maxSpdMult: 0.6, turnReaction: 0.8 },
+        medium: { lookahead: 15, maxSpdMult: 0.85, turnReaction: 1.2 },
+        hard: { lookahead: 20, maxSpdMult: 1.05, turnReaction: 1.8 }
+      };
+      botParams = diffParams[ps.difficulty] || diffParams.medium;
+      
+      let closestDist = Infinity;
+      let closestIdx = 0;
+      for (let i = 0; i < track.points.length; i++) {
+        const pt = track.points[i];
+        const d = Math.hypot(pt.x - ps.x, pt.y - ps.y);
+        if (d < closestDist) { closestDist = d; closestIdx = i; }
+      }
+      
+      const targetIdx = (closestIdx + botParams.lookahead) % track.points.length;
+      const target = track.points[targetIdx];
+      
+      const targetAngle = Math.atan2(target.y - ps.y, target.x - ps.x);
+      let angleDiff = targetAngle - ps.angle;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI*2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI*2;
+      
+      inp.steering = Math.max(-1, Math.min(1, angleDiff * botParams.turnReaction));
+      
+      inp.gas = true;
+      if (Math.abs(angleDiff) > 0.6 && ps.speed > MAX_SPEED * 0.5 * botParams.maxSpdMult) {
+        inp.gas = false;
+        inp.brake = true;
+      }
+    } else {
+      inp = inputs[id] || { gas:false, brake:false, steering:0 };
+    }
 
     // Steering
     if (ps.speed > 5) {
@@ -281,7 +324,9 @@ function updatePhysics(dt) {
     if (inp.brake) ps.speed -= BRAKE_FORCE * dt;
     ps.speed -= FRICTION * frMult * dt;
     if (!inp.gas && !inp.brake) ps.speed -= FRICTION * 0.5 * dt;
-    ps.speed = Math.max(0, Math.min(MAX_SPEED * frMult, ps.speed));
+    
+    const curMaxSpeed = MAX_SPEED * frMult * botParams.maxSpdMult;
+    ps.speed = Math.max(0, Math.min(curMaxSpeed, ps.speed));
 
     // Move
     ps.vx = Math.cos(ps.angle) * ps.speed;
@@ -484,15 +529,62 @@ function isOnTrack(px,py,track){
 function drawScene(){
   if(!track)return;
   const T=track.theme;
+  
+  const humans = Object.values(playerStates).filter(p => !p.isBot);
+  const viewTargets = humans.length > 0 ? humans : Object.values(playerStates);
+  if (viewTargets.length === 0) return;
+
+  const W = canvas.width;
+  const H = canvas.height;
+  
+  let cols = 1, rows = 1;
+  if (viewTargets.length === 2) { cols = 2; rows = 1; }
+  else if (viewTargets.length === 3 || viewTargets.length === 4) { cols = 2; rows = 2; }
+  else if (viewTargets.length > 4) { cols = 3; rows = 2; }
+  
+  const vpW = W / cols;
+  const vpH = H / rows;
+
   ctx.fillStyle=T.bg;
   ctx.fillRect(0,0,canvas.width,canvas.height);
 
-  drawTrackSurface();
-  drawObstacles();
-  drawCheckpointLines();
-  drawStartLine();
-  drawPlayers();
-  drawParticles();
+  for (let i = 0; i < viewTargets.length; i++) {
+    const target = viewTargets[i];
+    const c = i % cols;
+    const r = Math.floor(i / cols);
+    const vx = c * vpW;
+    const vy = r * vpH;
+    
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(vx, vy, vpW, vpH);
+    ctx.clip();
+    
+    // Viewport background
+    ctx.fillStyle = T.bg;
+    ctx.fillRect(vx, vy, vpW, vpH);
+    
+    // Camera transformations
+    ctx.translate(vx + vpW/2, vy + vpH/2);
+    ctx.rotate(-target.angle - Math.PI/2);
+    ctx.translate(-target.x, -target.y);
+    
+    drawTrackSurface();
+    drawObstacles();
+    drawCheckpointLines();
+    drawStartLine();
+    drawPlayers();
+    drawParticles();
+    
+    ctx.restore();
+    
+    // Viewport border
+    if (viewTargets.length > 1) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(vx, vy, vpW, vpH);
+    }
+  }
 }
 
 function drawTrackSurface(){

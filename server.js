@@ -82,7 +82,7 @@ function getPublicGameState() {
       x: p.x, y: p.y, angle: p.angle,
       speed: p.speed, lap: p.lap, checkpoint: p.checkpoint,
       finished: p.finished, finishTime: p.finishTime, place: p.place,
-      isAdmin: p.isAdmin
+      isAdmin: p.isAdmin, isBot: p.isBot, difficulty: p.difficulty
     };
   }
   return {
@@ -110,16 +110,25 @@ wss.on('connection', (ws) => {
           ws.send(JSON.stringify({ type: 'join_rejected', reason: count >= 6 ? 'full' : 'in_progress' }));
           return;
         }
+
+        // Prevent multiple entries from the same phone
+        if (msg.deviceId) {
+          const isAlreadyJoined = Object.values(gameState.players).some(p => !p.isBot && p.deviceId === msg.deviceId);
+          if (isAlreadyJoined) {
+            ws.send(JSON.stringify({ type: 'join_rejected', reason: 'already_joined' }));
+            return;
+          }
+        }
         playerCounter++;
         const id = 'p' + playerCounter;
         const isAdmin = count === 0;
         if (isAdmin) adminId = id;
 
         const player = {
-          id, ws,
+          id, ws, deviceId: msg.deviceId,
           name: msg.name || NAMES[count],
           color: COLORS[count],
-          isAdmin,
+          isAdmin, isBot: false,
           x: 0, y: 0, angle: 0,
           speed: 0, steering: 0,
           gas: false, brake: false,
@@ -143,6 +152,54 @@ wss.on('connection', (ws) => {
         for (const [pid, p] of Object.entries(gameState.players)) {
           if (pid !== id && p.ws && p.ws.readyState === WebSocket.OPEN) {
             p.ws.send(JSON.stringify({ type: 'game_state', state: getPublicGameState() }));
+          }
+        }
+        break;
+      }
+
+      case 'add_bot': {
+        if (ws.playerId !== adminId) return;
+        const count = Object.keys(gameState.players).length;
+        if (count >= 6 || gameState.phase !== 'lobby') return;
+        
+        playerCounter++;
+        const id = 'bot' + playerCounter;
+        const diffColors = { easy: '#44FF88', medium: '#FFD700', hard: '#FF4444' };
+        const diffNames = { easy: 'Bot (Easy)', medium: 'Bot (Medium)', hard: 'Bot (Hard)' };
+        
+        const player = {
+          id, ws: null,
+          name: diffNames[msg.difficulty] || 'Bot',
+          color: diffColors[msg.difficulty] || COLORS[count],
+          isAdmin: false, isBot: true, difficulty: msg.difficulty,
+          x: 0, y: 0, angle: 0,
+          speed: 0, steering: 0,
+          gas: false, brake: false,
+          lap: 0, checkpoint: 0,
+          finished: false, finishTime: null, place: null
+        };
+        gameState.players[id] = player;
+        
+        sendToMonitor({ type: 'player_joined', id, name: player.name, color: player.color, isAdmin: false, isBot: true, difficulty: player.difficulty });
+        for (const p of Object.values(gameState.players)) {
+          if (p.ws && p.ws.readyState === WebSocket.OPEN) {
+            p.ws.send(JSON.stringify({ type: 'game_state', state: getPublicGameState() }));
+          }
+        }
+        break;
+      }
+
+      case 'remove_bot': {
+        if (ws.playerId !== adminId) return;
+        const bots = Object.values(gameState.players).filter(p => p.isBot);
+        if (bots.length > 0) {
+          const botToRemove = bots[bots.length - 1];
+          delete gameState.players[botToRemove.id];
+          sendToMonitor({ type: 'player_left', id: botToRemove.id });
+          for (const p of Object.values(gameState.players)) {
+            if (p.ws && p.ws.readyState === WebSocket.OPEN) {
+              p.ws.send(JSON.stringify({ type: 'player_left', id: botToRemove.id }));
+            }
           }
         }
         break;
@@ -263,7 +320,9 @@ wss.on('connection', (ws) => {
         // Monitor requests all player inputs each frame
         const inputs = {};
         for (const [id, p] of Object.entries(gameState.players)) {
-          inputs[id] = { steering: p.steering, gas: p.gas, brake: p.brake };
+          if (!p.isBot) {
+            inputs[id] = { steering: p.steering, gas: p.gas, brake: p.brake };
+          }
         }
         if (monitorWs && monitorWs.readyState === WebSocket.OPEN) {
           monitorWs.send(JSON.stringify({ type: 'inputs', inputs }));

@@ -59,6 +59,12 @@
   .pi-dot { width:12px; height:12px; border-radius:50%; }
   .pi-name { font-size:0.95rem; flex:1; }
   .pi-admin { font-size:0.65rem; background:#ffd700; color:#000; padding:1px 5px; border-radius:3px; font-weight:700; }
+  .bot-controls { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:1rem; }
+  .bot-btn { flex:1; padding:0.5rem; border:none; border-radius:8px; font-family:'Orbitron',monospace; font-size:0.75rem; font-weight:700; cursor:pointer; color:#000; }
+  .bot-btn.easy { background:#44FF88; }
+  .bot-btn.med { background:#FFD700; }
+  .bot-btn.hard { background:#FF4444; }
+  .bot-btn.remove { background:#556; color:#fff; flex:100%; margin-top:0.3rem; }
 
   /* ===== RACE SCREEN ===== */
   #race-screen {
@@ -240,7 +246,13 @@
         <option value="7">7 Laps</option>
       </select>
     </div>
-    <button class="start-btn" id="start-btn" disabled>Need players...</button>
+    <div class="bot-controls">
+      <button class="bot-btn easy" id="add-bot-easy">+ BOT (EASY)</button>
+      <button class="bot-btn med" id="add-bot-med">+ BOT (MED)</button>
+      <button class="bot-btn hard" id="add-bot-hard">+ BOT (HARD)</button>
+      <button class="bot-btn remove" id="remove-bot">- REMOVE BOT</button>
+    </div>
+    <button class="start-btn" id="start-btn" disabled style="margin-top:1rem;">Need players...</button>
   </div>
 
   <div class="players-list">
@@ -362,12 +374,18 @@ function onMsg(m) {
 }
 
 // ── JOIN ────────────────────────────────────────────────
+function getDeviceId() {
+  let id = localStorage.getItem('turbo_device_id');
+  if (!id) { id = 'dev_' + Math.random().toString(36).substr(2, 10); localStorage.setItem('turbo_device_id', id); }
+  return id;
+}
+
 function joinGame() {
   if(!ws||ws.readyState!==1){ setStatus('Not connected yet...'); return; }
   const name=document.getElementById('name-input').value.trim()||'Racer';
   document.getElementById('join-btn').disabled=true;
   setStatus('Joining...');
-  send({type:'player_join',name});
+  send({type:'player_join',name, deviceId: getDeviceId()});
 }
 function setStatus(t){ document.getElementById('status-msg').textContent=t; }
 
@@ -386,6 +404,12 @@ function showLobby() {
     document.getElementById('map-select').addEventListener('change', sendSettings);
     document.getElementById('laps-select').addEventListener('change', sendSettings);
     document.getElementById('start-btn').addEventListener('click', ()=>send({type:'start_game'}));
+    
+    // Bot events
+    document.getElementById('add-bot-easy').onclick = () => send({type:'add_bot', difficulty:'easy'});
+    document.getElementById('add-bot-med').onclick = () => send({type:'add_bot', difficulty:'medium'});
+    document.getElementById('add-bot-hard').onclick = () => send({type:'add_bot', difficulty:'hard'});
+    document.getElementById('remove-bot').onclick = () => send({type:'remove_bot'});
   }
   updateLobbyUI();
 }
@@ -442,12 +466,9 @@ function startRace() {
 }
 
 // ── TOUCH BUTTON BINDING ────────────────────────────────
-// This is the core fix: each button gets its own touchstart/touchend
-// with passive:false so we can preventDefault (stops scroll/zoom)
-// but touch-action:manipulation on the element handles the 300ms delay.
+// Refactored to use Pointer Events for robust touch and mouse support
 function bindButtons() {
   const map = [
-    // [ elementId, onDown, onUp ]
     ['btn-left',   ()=>{ctrl.steering=-1;},  ()=>{if(ctrl.steering<0)ctrl.steering=0;}],
     ['btn-right',  ()=>{ctrl.steering=1;},   ()=>{if(ctrl.steering>0)ctrl.steering=0;}],
     ['btn-gas',    ()=>{ctrl.gas=true;},      ()=>{ctrl.gas=false;}],
@@ -460,31 +481,25 @@ function bindButtons() {
     const el = document.getElementById(id);
     if (!el) return;
 
-    // ---- TOUCH (mobile) ----
-    el.addEventListener('touchstart', (e) => {
-      e.preventDefault();   // must prevent default to avoid ghost clicks & scroll
-      e.stopPropagation();
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       down();
       el.classList.add('pressed');
-    }, { passive: false });   // passive:false is REQUIRED for preventDefault to work
+      el.setPointerCapture(e.pointerId);
+    });
 
-    el.addEventListener('touchend', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      up();
-      el.classList.remove('pressed');
-    }, { passive: false });
-
-    el.addEventListener('touchcancel', (e) => {
+    el.addEventListener('pointerup', (e) => {
       e.preventDefault();
       up();
       el.classList.remove('pressed');
-    }, { passive: false });
+      el.releasePointerCapture(e.pointerId);
+    });
 
-    // ---- MOUSE (desktop testing) ----
-    el.addEventListener('mousedown',  () => { down(); el.classList.add('pressed'); });
-    el.addEventListener('mouseup',    () => { up();   el.classList.remove('pressed'); });
-    el.addEventListener('mouseleave', () => { up();   el.classList.remove('pressed'); });
+    el.addEventListener('pointercancel', (e) => {
+      e.preventDefault();
+      up();
+      el.classList.remove('pressed');
+    });
   });
 }
 
