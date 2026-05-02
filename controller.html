@@ -9,117 +9,189 @@
 <title>🏁 TURBO RUSH — Controller</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap');
-  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
-  html,body{width:100%;height:100%;overflow:hidden;background:#0a0a0f;color:#fff;font-family:'Rajdhani',sans-serif;touch-action:none;}
+
+  * {
+    margin: 0; padding: 0; box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none; -webkit-user-select: none;
+  }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #0a0a0f;
+    color: #fff;
+    font-family: 'Rajdhani', sans-serif;
+  }
 
   /* ===== SCREENS ===== */
-  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem;transition:opacity 0.3s;}
-  .screen.hidden{opacity:0;pointer-events:none;}
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; }
+  .screen.hidden { display: none !important; }
 
-  /* ===== JOIN SCREEN ===== */
-  #join-screen{background:linear-gradient(160deg,#0a0a1a,#0d1b2a);}
-  .logo-small{font-family:'Orbitron',monospace;font-size:2rem;font-weight:900;background:linear-gradient(90deg,#ff4444,#ffd700);-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-align:center;margin-bottom:0.25rem;}
-  .logo-sub{font-size:0.85rem;color:#668;letter-spacing:4px;text-align:center;margin-bottom:2rem;}
-  .input-group{width:100%;max-width:340px;margin-bottom:1rem;}
-  .input-group label{font-size:0.8rem;color:#88aacc;letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:0.4rem;}
-  .name-input{width:100%;padding:0.9rem 1rem;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:12px;color:#fff;font-size:1.1rem;font-family:'Rajdhani',sans-serif;outline:none;}
-  .name-input:focus{border-color:#ffd700;background:rgba(255,215,0,0.05);}
-  .join-btn{width:100%;max-width:340px;padding:1rem;background:linear-gradient(135deg,#ff4444,#ff8c00);border:none;border-radius:12px;color:#fff;font-family:'Orbitron',monospace;font-size:1.1rem;font-weight:700;letter-spacing:2px;cursor:pointer;transition:transform 0.1s,filter 0.1s;margin-top:0.5rem;}
-  .join-btn:active{transform:scale(0.97);filter:brightness(0.9);}
-  .status-msg{font-size:0.9rem;color:#ff6644;text-align:center;margin-top:1rem;min-height:1.5rem;}
+  /* ===== JOIN ===== */
+  #join-screen { background: linear-gradient(160deg,#0a0a1a,#0d1b2a); }
+  .logo-small { font-family:'Orbitron',monospace; font-size:2rem; font-weight:900; background:linear-gradient(90deg,#ff4444,#ffd700); -webkit-background-clip:text; -webkit-text-fill-color:transparent; text-align:center; margin-bottom:0.25rem; }
+  .logo-sub { font-size:0.85rem; color:#668; letter-spacing:4px; text-align:center; margin-bottom:2rem; }
+  .input-group { width:100%; max-width:340px; margin-bottom:1rem; }
+  .input-group label { font-size:0.8rem; color:#88aacc; letter-spacing:2px; text-transform:uppercase; display:block; margin-bottom:0.4rem; }
+  .name-input { width:100%; padding:0.9rem 1rem; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); border-radius:12px; color:#fff; font-size:1.1rem; font-family:'Rajdhani',sans-serif; outline:none; }
+  .join-btn { width:100%; max-width:340px; padding:1rem; background:linear-gradient(135deg,#ff4444,#ff8c00); border:none; border-radius:12px; color:#fff; font-family:'Orbitron',monospace; font-size:1.1rem; font-weight:700; letter-spacing:2px; cursor:pointer; margin-top:0.5rem; touch-action:manipulation; }
+  .join-btn:active { opacity:0.8; }
+  .status-msg { font-size:0.9rem; color:#ff6644; text-align:center; margin-top:1rem; min-height:1.5rem; }
 
-  /* ===== LOBBY SCREEN ===== */
-  #lobby-screen{background:linear-gradient(160deg,#0a0a1a,#0d1b2a);}
-  .your-card{background:rgba(255,255,255,0.05);border-radius:16px;padding:1.5rem;width:100%;max-width:340px;margin-bottom:1.5rem;display:flex;align-items:center;gap:1rem;}
-  .your-dot{width:32px;height:32px;border-radius:50%;flex-shrink:0;}
-  .your-info{flex:1;}
-  .your-name{font-size:1.2rem;font-weight:700;}
-  .your-role{font-size:0.8rem;color:#ffd700;letter-spacing:1px;}
+  /* ===== LOBBY ===== */
+  #lobby-screen { background:linear-gradient(160deg,#0a0a1a,#0d1b2a); overflow-y:auto; justify-content:flex-start; padding-top:2rem; }
+  .your-card { background:rgba(255,255,255,0.05); border-radius:16px; padding:1.25rem; width:100%; max-width:340px; margin-bottom:1rem; display:flex; align-items:center; gap:1rem; }
+  .your-dot { width:28px; height:28px; border-radius:50%; flex-shrink:0; }
+  .your-name { font-size:1.1rem; font-weight:700; }
+  .your-role { font-size:0.8rem; color:#ffd700; letter-spacing:1px; }
+  .admin-panel { width:100%; max-width:340px; background:rgba(255,215,0,0.08); border:1px solid rgba(255,215,0,0.2); border-radius:16px; padding:1.25rem; margin-bottom:1rem; }
+  .admin-title { font-family:'Orbitron',monospace; font-size:0.85rem; color:#ffd700; letter-spacing:2px; margin-bottom:1rem; }
+  .select-row { margin-bottom:0.75rem; }
+  .select-row label { font-size:0.75rem; color:#88aacc; letter-spacing:1px; text-transform:uppercase; display:block; margin-bottom:0.3rem; }
+  .game-select { width:100%; padding:0.7rem; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); border-radius:8px; color:#fff; font-size:1rem; font-family:'Rajdhani',sans-serif; outline:none; -webkit-appearance:none; }
+  .start-btn { width:100%; padding:0.9rem; background:linear-gradient(135deg,#44ff88,#00cc66); border:none; border-radius:12px; color:#000; font-family:'Orbitron',monospace; font-size:1rem; font-weight:900; letter-spacing:2px; cursor:pointer; touch-action:manipulation; }
+  .start-btn:active { opacity:0.85; }
+  .start-btn:disabled { background:#334; color:#556; }
+  .players-list { width:100%; max-width:340px; background:rgba(255,255,255,0.03); border-radius:12px; padding:1rem; margin-bottom:1rem; }
+  .players-list-title { font-size:0.75rem; color:#88aacc; letter-spacing:2px; text-transform:uppercase; margin-bottom:0.75rem; }
+  .player-item { display:flex; align-items:center; gap:0.75rem; padding:0.4rem 0; border-bottom:1px solid rgba(255,255,255,0.05); }
+  .player-item:last-child { border-bottom:none; }
+  .pi-dot { width:12px; height:12px; border-radius:50%; }
+  .pi-name { font-size:0.95rem; flex:1; }
+  .pi-admin { font-size:0.65rem; background:#ffd700; color:#000; padding:1px 5px; border-radius:3px; font-weight:700; }
 
-  .admin-panel{width:100%;max-width:340px;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.2);border-radius:16px;padding:1.25rem;margin-bottom:1rem;}
-  .admin-title{font-family:'Orbitron',monospace;font-size:0.85rem;color:#ffd700;letter-spacing:2px;margin-bottom:1rem;}
-  .select-row{margin-bottom:0.75rem;}
-  .select-row label{font-size:0.75rem;color:#88aacc;letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:0.3rem;}
-  .game-select{width:100%;padding:0.7rem;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:8px;color:#fff;font-size:1rem;font-family:'Rajdhani',sans-serif;outline:none;-webkit-appearance:none;}
-  .start-btn{width:100%;padding:0.9rem;background:linear-gradient(135deg,#44ff88,#00cc66);border:none;border-radius:12px;color:#000;font-family:'Orbitron',monospace;font-size:1rem;font-weight:900;letter-spacing:2px;cursor:pointer;transition:transform 0.1s;}
-  .start-btn:active{transform:scale(0.97);}
-  .start-btn:disabled{background:#334;color:#556;cursor:not-allowed;}
+  /* ===== RACE SCREEN ===== */
+  #race-screen {
+    position: fixed; inset: 0;
+    display: none;
+    flex-direction: column;
+    background: #0a0a0f;
+  }
+  #race-screen.show { display: flex; }
 
-  .players-list{width:100%;max-width:340px;background:rgba(255,255,255,0.03);border-radius:12px;padding:1rem;margin-bottom:1rem;}
-  .players-list-title{font-size:0.75rem;color:#88aacc;letter-spacing:2px;text-transform:uppercase;margin-bottom:0.75rem;}
-  .player-item{display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0;border-bottom:1px solid rgba(255,255,255,0.05);}
-  .player-item:last-child{border-bottom:none;}
-  .pi-dot{width:14px;height:14px;border-radius:50%;}
-  .pi-name{font-size:0.95rem;flex:1;}
-  .pi-admin{font-size:0.65rem;background:#ffd700;color:#000;padding:1px 5px;border-radius:3px;font-weight:700;}
+  .race-hud { width:100%; padding:0.6rem 1rem; background:rgba(0,0,0,0.7); display:flex; justify-content:space-between; align-items:center; flex-shrink:0; }
+  .race-hud span { font-family:'Orbitron',monospace; font-size:0.85rem; }
+  .hud-lap { color:#ffd700; }
+  .hud-speed { color:#fff; }
+  .hud-pos { color:#44ff88; }
 
-  .waiting-hint{font-size:0.85rem;color:#556;text-align:center;}
+  .layout-bar { width:100%; display:flex; justify-content:center; gap:0.5rem; padding:0.4rem 1rem; flex-shrink:0; background:rgba(0,0,0,0.5); }
+  .layout-btn { padding:0.3rem 0.9rem; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); border-radius:6px; color:#888; font-size:0.7rem; font-family:'Orbitron',monospace; cursor:pointer; letter-spacing:1px; touch-action:manipulation; }
+  .layout-btn.active { background:rgba(255,215,0,0.15); border-color:#ffd700; color:#ffd700; }
 
-  /* ===== RACE CONTROLLER ===== */
-  #race-screen{background:#0a0a0f;overflow:hidden;}
-  .race-info{position:absolute;top:0;left:0;right:0;padding:0.75rem 1rem;background:rgba(0,0,0,0.6);display:flex;justify-content:space-between;align-items:center;z-index:10;}
-  .race-lap{font-family:'Orbitron',monospace;font-size:0.9rem;color:#ffd700;}
-  .race-speed{font-family:'Orbitron',monospace;font-size:0.9rem;color:#fff;}
-  .race-pos{font-family:'Orbitron',monospace;font-size:0.9rem;color:#44ff88;}
+  /* Control area fills remaining space */
+  .control-area { flex:1; width:100%; position:relative; overflow:hidden; }
 
-  /* STEERING ZONE */
-  .steer-zone{position:absolute;bottom:0;left:0;right:0;height:55%;display:flex;align-items:stretch;}
-  .steer-half{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem;position:relative;}
-  .steer-btn{width:90%;height:90%;border-radius:16px;border:none;font-size:3rem;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform 0.05s,filter 0.05s;-webkit-tap-highlight-color:transparent;}
-  .steer-left{background:linear-gradient(135deg,rgba(68,170,255,0.15),rgba(68,170,255,0.05));border:2px solid rgba(68,170,255,0.3);}
-  .steer-right{background:linear-gradient(135deg,rgba(255,100,68,0.15),rgba(255,100,68,0.05));border:2px solid rgba(255,100,68,0.3);}
-  .steer-btn.pressed{transform:scale(0.95);filter:brightness(1.5);}
-  .steer-label{position:absolute;bottom:0.5rem;font-size:0.7rem;color:#444;letter-spacing:1px;text-transform:uppercase;}
+  /* ===== BUTTON LAYOUT ===== */
+  #ctrl-buttons {
+    position: absolute; inset: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    padding: 8px;
+  }
 
-  /* GAS/BRAKE */
-  .gas-zone{position:absolute;bottom:0;left:0;right:0;height:55%;display:flex;gap:0;pointer-events:none;}
-  .gas-btn,.brake-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border:none;cursor:pointer;font-size:2.5rem;gap:0.3rem;pointer-events:all;border-radius:16px;margin:0.4rem;}
-  .gas-btn{background:linear-gradient(135deg,rgba(68,255,136,0.15),rgba(68,255,136,0.05));border:2px solid rgba(68,255,136,0.3);}
-  .brake-btn{background:linear-gradient(135deg,rgba(255,68,68,0.15),rgba(255,68,68,0.05));border:2px solid rgba(255,68,68,0.3);}
-  .gas-btn.pressed{background:rgba(68,255,136,0.35);border-color:#44ff88;}
-  .brake-btn.pressed{background:rgba(255,68,68,0.35);border-color:#ff4444;}
-  .btn-label{font-family:'Orbitron',monospace;font-size:0.65rem;letter-spacing:2px;color:rgba(255,255,255,0.5);}
+  /* Each main control cell */
+  .cbtn {
+    border-radius: 18px;
+    border: 3px solid rgba(255,255,255,0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 3rem;
+    gap: 4px;
+    /* KEY: touch-action manipulation stops the 300ms delay AND allows tap */
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    cursor: pointer;
+    transition: transform 0.06s, background 0.06s;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .cbtn-label { font-family:'Orbitron',monospace; font-size:0.6rem; letter-spacing:1px; color:rgba(255,255,255,0.5); }
 
-  /* LAYOUT MODES */
-  #layout-classic .steer-zone{display:flex;}
-  #layout-classic .gas-zone{display:none;}
-  /* Gyroscope mode */
-  #layout-gyro .steer-zone{display:none;}
-  #layout-gyro .gas-zone{display:flex;}
-  .gyro-indicator{position:absolute;top:calc(55%);left:50%;transform:translateX(-50%) translateY(-50%);width:60px;height:60px;border-radius:50%;border:3px solid #ffd700;display:none;}
-  .gyro-dot{width:14px;height:14px;background:#ffd700;border-radius:50%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);transition:transform 0.05s;}
+  .cbtn-left  { background:rgba(68,170,255,0.07);  border-color:rgba(68,170,255,0.25); }
+  .cbtn-right { background:rgba(255,100,68,0.07);  border-color:rgba(255,100,68,0.25); }
+  .cbtn-left.pressed  { background:rgba(68,170,255,0.38); border-color:#44aaff; transform:scale(0.94); }
+  .cbtn-right.pressed { background:rgba(255,100,68,0.38); border-color:#ff6444; transform:scale(0.94); }
 
-  /* TILT LAYOUT */
-  #layout-tilt .steer-zone{display:none;}
-  #layout-tilt .gas-zone{display:flex;}
-  .tilt-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;}
-  .tilt-arrow{font-size:3rem;display:block;}
+  /* Center column: gas + brake stacked */
+  .cbtn-center {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .cbtn-gas, .cbtn-brake {
+    flex: 1;
+    border-radius: 14px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-size: 2.2rem; gap: 3px;
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    cursor: pointer;
+    transition: background 0.06s;
+    -webkit-user-select: none;
+    user-select: none;
+    border: 3px solid rgba(255,255,255,0.12);
+  }
+  .cbtn-gas   { background:rgba(68,255,136,0.07); border-color:rgba(68,255,136,0.25); }
+  .cbtn-brake { background:rgba(255,68,68,0.07);  border-color:rgba(255,68,68,0.25);  }
+  .cbtn-gas.pressed   { background:rgba(68,255,136,0.42); border-color:#44ff88; }
+  .cbtn-brake.pressed { background:rgba(255,68,68,0.42);  border-color:#ff4444; }
 
-  /* Layout toggle */
-  .layout-bar{position:absolute;top:3.5rem;left:0;right:0;display:flex;justify-content:center;gap:0.5rem;padding:0.25rem 1rem;z-index:10;}
-  .layout-btn{padding:0.3rem 0.7rem;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;color:#888;font-size:0.7rem;font-family:'Orbitron',monospace;cursor:pointer;letter-spacing:1px;}
-  .layout-btn.active{background:rgba(255,215,0,0.15);border-color:#ffd700;color:#ffd700;}
+  /* ===== TILT LAYOUT ===== */
+  #ctrl-tilt {
+    position: absolute; inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    gap: 8px;
+  }
+  #ctrl-tilt.show { display: flex; }
+  .tilt-gas-brake { width:100%; display:flex; gap:8px; flex:1; }
+  .tilt-btn {
+    flex:1; border-radius:16px;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    font-size:2.5rem; gap:6px;
+    touch-action:manipulation;
+    -webkit-touch-callout:none;
+    cursor:pointer;
+    border:3px solid rgba(255,255,255,0.12);
+  }
+  .tilt-gas   { background:rgba(68,255,136,0.07); border-color:rgba(68,255,136,0.25); }
+  .tilt-brake { background:rgba(255,68,68,0.07);  border-color:rgba(255,68,68,0.25);  }
+  .tilt-gas.pressed   { background:rgba(68,255,136,0.42); border-color:#44ff88; }
+  .tilt-brake.pressed { background:rgba(255,68,68,0.42);  border-color:#ff4444; }
+  .tilt-info { width:100%; text-align:center; padding:0.8rem; background:rgba(255,255,255,0.04); border-radius:14px; flex-shrink:0; }
+  .tilt-icon { font-size:2.5rem; }
+  .tilt-text { font-family:'Orbitron',monospace; font-size:0.7rem; color:#888; letter-spacing:1px; margin-top:0.3rem; }
+  .tilt-bar-wrap { width:80%; height:10px; background:rgba(255,255,255,0.1); border-radius:5px; margin:0.5rem auto 0; overflow:hidden; }
+  .tilt-bar { height:100%; width:50%; background:#ffd700; border-radius:5px; transition:width 0.05s; }
 
-  /* COUNTDOWN */
-  #countdown-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;z-index:500;display:none;}
-  .cd-num{font-family:'Orbitron',monospace;font-size:8rem;font-weight:900;color:#ffd700;text-shadow:0 0 40px #ff8c00;animation:cdPop 0.9s ease-out forwards;}
-  @keyframes cdPop{0%{opacity:1;transform:scale(1.5);}100%{opacity:0;transform:scale(0.5);}}
+  /* ===== COUNTDOWN ===== */
+  #cd-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.85); display:none; align-items:center; justify-content:center; z-index:999; }
+  #cd-overlay.show { display:flex; }
+  .cd-num { font-family:'Orbitron',monospace; font-size:8rem; font-weight:900; color:#ffd700; text-shadow:0 0 40px #ff8c00; animation:cdPop 0.85s ease-out forwards; }
+  .cd-go  { color:#44ff88; text-shadow:0 0 40px #00ff88; }
+  @keyframes cdPop { 0%{opacity:1;transform:scale(1.6);} 100%{opacity:0;transform:scale(0.4);} }
 
-  /* FINISH */
-  #finish-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.9);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:500;gap:1rem;}
-  .finish-big{font-family:'Orbitron',monospace;font-size:2.5rem;font-weight:900;text-align:center;}
-  .finish-place{font-size:5rem;text-align:center;}
-  .finish-time{font-family:'Orbitron',monospace;font-size:1.2rem;color:#88aacc;}
-  .restart-btn{padding:0.9rem 2rem;background:linear-gradient(135deg,#ff4444,#ff8c00);border:none;border-radius:12px;color:#fff;font-family:'Orbitron',monospace;font-size:1rem;font-weight:700;cursor:pointer;margin-top:1rem;}
-
-  /* VIBRATION flash */
-  .vibe-flash{animation:vibeFlash 0.3s;}
-  @keyframes vibeFlash{0%{background:#ff4444;}100%{background:transparent;}}
+  /* ===== FINISH ===== */
+  #finish-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.92); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:998; gap:0.75rem; backdrop-filter:blur(8px); }
+  #finish-overlay.show { display:flex; }
+  .finish-emoji { font-size:5rem; }
+  .finish-title { font-family:'Orbitron',monospace; font-size:1.8rem; font-weight:900; text-align:center; }
+  .finish-time  { font-family:'Orbitron',monospace; font-size:1rem; color:#88aacc; }
+  .restart-btn  { margin-top:1rem; padding:0.9rem 2rem; background:linear-gradient(135deg,#ff4444,#ff8c00); border:none; border-radius:12px; color:#fff; font-family:'Orbitron',monospace; font-size:1rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
+  .finish-hint  { font-size:0.85rem; color:#556; text-align:center; max-width:280px; }
 </style>
 </head>
 <body>
 
-<!-- JOIN SCREEN -->
+<!-- JOIN -->
 <div id="join-screen" class="screen">
   <div class="logo-small">TURBO RUSH</div>
   <div class="logo-sub">CONTROLLER</div>
@@ -127,15 +199,15 @@
     <label>Your Racer Name</label>
     <input type="text" class="name-input" id="name-input" placeholder="Enter name..." maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
   </div>
-  <button class="join-btn" id="join-btn" onclick="joinGame()">JOIN RACE 🏁</button>
-  <div class="status-msg" id="status-msg"></div>
+  <button class="join-btn" id="join-btn">JOIN RACE 🏁</button>
+  <div class="status-msg" id="status-msg">Connecting...</div>
 </div>
 
-<!-- LOBBY SCREEN -->
+<!-- LOBBY -->
 <div id="lobby-screen" class="screen hidden">
   <div class="your-card">
     <div class="your-dot" id="your-dot"></div>
-    <div class="your-info">
+    <div>
       <div class="your-name" id="your-name"></div>
       <div class="your-role" id="your-role">PLAYER</div>
     </div>
@@ -145,7 +217,7 @@
     <div class="admin-title">⚙️ ADMIN CONTROLS</div>
     <div class="select-row">
       <label>Map / Track</label>
-      <select class="game-select" id="map-select" onchange="sendSettings()">
+      <select class="game-select" id="map-select">
         <option value="city">🏙️ City Circuit</option>
         <option value="desert">🏜️ Desert Dunes</option>
         <option value="snow">❄️ Arctic Blast</option>
@@ -160,7 +232,7 @@
     </div>
     <div class="select-row">
       <label>Laps</label>
-      <select class="game-select" id="laps-select" onchange="sendSettings()">
+      <select class="game-select" id="laps-select">
         <option value="1">1 Lap</option>
         <option value="2">2 Laps</option>
         <option value="3" selected>3 Laps</option>
@@ -168,349 +240,332 @@
         <option value="7">7 Laps</option>
       </select>
     </div>
-    <button class="start-btn" id="start-btn" onclick="startGame()">START RACE 🏁</button>
+    <button class="start-btn" id="start-btn" disabled>Need players...</button>
   </div>
 
   <div class="players-list">
     <div class="players-list-title">Players in Lobby</div>
     <div id="lobby-players"></div>
   </div>
-  <div class="waiting-hint" id="waiting-hint">Waiting for race to start...</div>
+  <div style="font-size:0.85rem;color:#556;text-align:center;" id="waiting-hint">Waiting for race to start...</div>
 </div>
 
-<!-- RACE CONTROLLER SCREEN -->
-<div id="race-screen" class="screen hidden" id="layout-classic">
-  <div class="race-info">
-    <div class="race-lap" id="rc-lap">LAP 1/3</div>
-    <div class="race-speed" id="rc-speed">0 km/h</div>
-    <div class="race-pos" id="rc-pos">POS 1</div>
+<!-- RACE SCREEN -->
+<div id="race-screen">
+  <div class="race-hud">
+    <span class="hud-lap"   id="rc-lap">LAP 1/3</span>
+    <span class="hud-speed" id="rc-speed">—</span>
+    <span class="hud-pos"   id="rc-pos">READY</span>
   </div>
-
   <div class="layout-bar">
-    <button class="layout-btn active" id="lb-buttons" onclick="setLayout('buttons')">BUTTONS</button>
-    <button class="layout-btn" id="lb-tilt" onclick="setLayout('tilt')">TILT</button>
+    <button class="layout-btn active" id="lb-buttons">BUTTONS</button>
+    <button class="layout-btn"        id="lb-tilt">TILT</button>
   </div>
+  <div class="control-area">
 
-  <!-- BUTTONS LAYOUT: Left/Right + Gas/Brake -->
-  <div id="buttons-layout" style="position:absolute;bottom:0;left:0;right:0;height:58%;display:flex;flex-direction:row;padding:0.5rem;gap:0.5rem;">
-    <button class="steer-btn steer-left" id="btn-left" style="flex:1;font-size:3rem;">◀</button>
-    <div style="display:flex;flex-direction:column;gap:0.5rem;flex:1.2;">
-      <button class="gas-btn" id="btn-gas" style="flex:1;font-size:2.5rem;">⬆<div class="btn-label">GAS</div></button>
-      <button class="brake-btn" id="btn-brake" style="flex:1;font-size:2.5rem;">⬇<div class="btn-label">BRAKE</div></button>
+    <!-- BUTTON LAYOUT -->
+    <div id="ctrl-buttons">
+      <div class="cbtn cbtn-left" id="btn-left">
+        ◀<span class="cbtn-label">LEFT</span>
+      </div>
+      <div class="cbtn-center">
+        <div class="cbtn-gas"   id="btn-gas">  ⬆<span class="cbtn-label">GAS</span>  </div>
+        <div class="cbtn-brake" id="btn-brake"> ⬇<span class="cbtn-label">BRAKE</span></div>
+      </div>
+      <div class="cbtn cbtn-right" id="btn-right">
+        ▶<span class="cbtn-label">RIGHT</span>
+      </div>
     </div>
-    <button class="steer-btn steer-right" id="btn-right" style="flex:1;font-size:3rem;">▶</button>
-  </div>
 
-  <!-- TILT LAYOUT: gas/brake + tilt phone -->
-  <div id="tilt-layout" style="position:absolute;bottom:0;left:0;right:0;height:58%;display:none;flex-direction:row;padding:0.5rem;gap:0.5rem;">
-    <button class="gas-btn" id="tilt-gas" style="flex:1;font-size:2.5rem;">⬆<div class="btn-label">GAS</div></button>
-    <button class="brake-btn" id="tilt-brake" style="flex:1;font-size:2.5rem;">⬇<div class="btn-label">BRAKE</div></button>
-  </div>
+    <!-- TILT LAYOUT -->
+    <div id="ctrl-tilt">
+      <div class="tilt-gas-brake">
+        <div class="tilt-btn tilt-gas"   id="tilt-gas">  ⬆<span style="font-family:Orbitron,monospace;font-size:0.7rem;letter-spacing:1px;color:rgba(255,255,255,0.5)">GAS</span>  </div>
+        <div class="tilt-btn tilt-brake" id="tilt-brake"> ⬇<span style="font-family:Orbitron,monospace;font-size:0.7rem;letter-spacing:1px;color:rgba(255,255,255,0.5)">BRAKE</span></div>
+      </div>
+      <div class="tilt-info">
+        <div class="tilt-icon">📱</div>
+        <div class="tilt-text">TILT PHONE LEFT / RIGHT TO STEER</div>
+        <div class="tilt-bar-wrap"><div class="tilt-bar" id="tilt-bar"></div></div>
+      </div>
+    </div>
 
-  <div class="tilt-hint" id="tilt-hint" style="display:none;">
-    <span class="tilt-arrow">📱</span>
-    <div style="font-family:Orbitron,monospace;font-size:0.8rem;color:#888;margin-top:0.5rem;">TILT TO STEER</div>
   </div>
 </div>
 
 <!-- COUNTDOWN -->
-<div id="countdown-overlay">
+<div id="cd-overlay">
   <div class="cd-num" id="cd-num">3</div>
 </div>
 
 <!-- FINISH -->
 <div id="finish-overlay">
-  <div class="finish-place" id="finish-place">🏆</div>
-  <div class="finish-big" id="finish-title">FINISHED!</div>
-  <div class="finish-time" id="finish-time-disp"></div>
+  <div class="finish-emoji" id="finish-emoji">🏁</div>
+  <div class="finish-title"  id="finish-title">FINISHED!</div>
+  <div class="finish-time"   id="finish-time-disp"></div>
   <div id="admin-restart" style="display:none">
-    <button class="restart-btn" onclick="restartGame()">🔄 NEW RACE</button>
+    <button class="restart-btn" id="restart-btn">🔄 NEW RACE</button>
   </div>
-  <div style="font-size:0.85rem;color:#556;text-align:center;max-width:280px;" id="finish-hint">Waiting for admin to start a new race...</div>
+  <div class="finish-hint" id="finish-hint">Waiting for admin to start a new race...</div>
 </div>
 
 <script>
-// ==================== STATE ====================
-let ws = null;
-let myId = null;
-let isAdmin = false;
-let myColor = '#fff';
-let myName = 'Racer';
+// ── STATE ──────────────────────────────────────────────
+let ws, myId, isAdmin=false, myColor='#fff', myName='Racer';
 let gameState = { phase:'lobby', players:{}, laps:3, map:'city' };
-let controlState = { gas:false, brake:false, steering:0 };
-let currentLayout = 'buttons';
-let gyroPermissionGranted = false;
+let ctrl = { gas:false, brake:false, steering:0 };
+let layout = 'buttons';
 let inputLoop = null;
-let raceStartTime = null;
 
-// ==================== WEBSOCKET ====================
+// ── WEBSOCKET ───────────────────────────────────────────
 function connect() {
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${protocol}//${location.host}`);
-
-  ws.onopen = () => { setStatus('Connected! Enter your name to join.'); };
-  ws.onclose = () => { setStatus('Disconnected. Reload to reconnect.'); setTimeout(connect, 3000); };
-  ws.onerror = () => { setStatus('Connection error...'); };
-
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-    handleMessage(msg);
-  };
+  const proto = location.protocol==='https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}`);
+  ws.onopen    = () => setStatus('Connected! Enter your name.');
+  ws.onclose   = () => { setStatus('Disconnected. Reconnecting...'); setTimeout(connect,3000); };
+  ws.onerror   = () => setStatus('Connection error...');
+  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
 }
+function send(o) { if(ws && ws.readyState===1) ws.send(JSON.stringify(o)); }
 
-function handleMessage(msg) {
-  switch(msg.type) {
+function onMsg(m) {
+  switch(m.type) {
     case 'joined':
-      myId = msg.id;
-      isAdmin = msg.isAdmin;
-      myColor = msg.color;
-      myName = msg.name;
-      gameState = msg.state;
-      showLobby();
-      break;
+      myId=m.id; isAdmin=m.isAdmin; myColor=m.color; myName=m.name;
+      gameState=m.state; showLobby(); break;
     case 'join_rejected':
-      setStatus(msg.reason === 'full' ? 'Game is full (6 players max)' : 'Race already in progress!');
-      break;
+      setStatus(m.reason==='full'?'Game full (6 max)':'Race in progress!');
+      document.getElementById('join-btn').disabled=false; break;
     case 'game_state':
-      gameState = msg.state;
-      updateLobbyUI();
-      break;
+      gameState=m.state; updateLobbyUI();
+      if(m.state.phase==='lobby') returnToLobby(); break;
     case 'player_joined':
+      gameState.players[m.id]={id:m.id,name:m.name,color:m.color,isAdmin:m.isAdmin};
+      updateLobbyUI(); break;
     case 'player_left':
-      if(msg.type==='player_joined') gameState.players[msg.id]={id:msg.id,name:msg.name,color:msg.color,isAdmin:msg.isAdmin};
-      else delete gameState.players[msg.id];
-      updateLobbyUI();
-      break;
+      delete gameState.players[m.id]; updateLobbyUI(); break;
     case 'settings_changed':
-      gameState.map = msg.map; gameState.laps = msg.laps;
-      document.getElementById('map-select').value = msg.map;
-      document.getElementById('laps-select').value = msg.laps;
-      break;
+      gameState.map=m.map; gameState.laps=m.laps;
+      document.getElementById('map-select').value=m.map;
+      document.getElementById('laps-select').value=m.laps; break;
     case 'promoted_admin':
-      isAdmin = true;
-      document.getElementById('your-role').textContent = '👑 ADMIN';
-      document.getElementById('admin-panel').style.display = 'block';
-      break;
-    case 'countdown':
-      showCountdown(msg.value);
-      break;
-    case 'race_start':
-      raceStartTime = msg.startTime;
-      startController();
-      break;
-    case 'player_finished':
-      if(msg.id === myId) showMyFinish(msg.place, msg.time);
-      break;
+      isAdmin=true;
+      document.getElementById('your-role').textContent='👑 ADMIN';
+      document.getElementById('admin-panel').style.display='block'; break;
+    case 'countdown': showCountdown(m.value); break;
+    case 'race_start': startRace(); break;
+    case 'player_finished': if(m.id===myId) showFinish(m.place,m.time); break;
     case 'race_ended':
-      showRaceEnded(msg.results);
-      break;
+      document.getElementById('finish-overlay').classList.add('show');
+      if(isAdmin) document.getElementById('admin-restart').style.display='block'; break;
   }
 }
 
-// ==================== JOIN ====================
+// ── JOIN ────────────────────────────────────────────────
 function joinGame() {
-  if(!ws || ws.readyState !== 1) { setStatus('Not connected to server...'); return; }
-  const name = document.getElementById('name-input').value.trim() || 'Racer';
-  ws.send(JSON.stringify({ type: 'player_join', name }));
-  document.getElementById('join-btn').disabled = true;
+  if(!ws||ws.readyState!==1){ setStatus('Not connected yet...'); return; }
+  const name=document.getElementById('name-input').value.trim()||'Racer';
+  document.getElementById('join-btn').disabled=true;
   setStatus('Joining...');
+  send({type:'player_join',name});
 }
+function setStatus(t){ document.getElementById('status-msg').textContent=t; }
 
-document.getElementById('name-input').addEventListener('keydown', e => { if(e.key==='Enter') joinGame(); });
+document.getElementById('join-btn').addEventListener('click', joinGame);
+document.getElementById('name-input').addEventListener('keydown', e=>{ if(e.key==='Enter') joinGame(); });
 
-function setStatus(msg) { document.getElementById('status-msg').textContent = msg; }
-
-// ==================== LOBBY ====================
+// ── LOBBY ───────────────────────────────────────────────
 function showLobby() {
   document.getElementById('join-screen').classList.add('hidden');
   document.getElementById('lobby-screen').classList.remove('hidden');
-  document.getElementById('your-dot').style.background = myColor;
-  document.getElementById('your-name').textContent = myName;
-  document.getElementById('your-role').textContent = isAdmin ? '👑 ADMIN' : 'PLAYER';
-  if(isAdmin) document.getElementById('admin-panel').style.display = 'block';
+  document.getElementById('your-dot').style.background=myColor;
+  document.getElementById('your-name').textContent=myName;
+  document.getElementById('your-role').textContent=isAdmin?'👑 ADMIN':'PLAYER';
+  if(isAdmin) {
+    document.getElementById('admin-panel').style.display='block';
+    document.getElementById('map-select').addEventListener('change', sendSettings);
+    document.getElementById('laps-select').addEventListener('change', sendSettings);
+    document.getElementById('start-btn').addEventListener('click', ()=>send({type:'start_game'}));
+  }
   updateLobbyUI();
 }
 
+function returnToLobby() {
+  document.getElementById('race-screen').classList.remove('show');
+  document.getElementById('lobby-screen').classList.remove('hidden');
+  document.getElementById('finish-overlay').classList.remove('show');
+  ctrl={gas:false,brake:false,steering:0};
+  if(inputLoop){ clearInterval(inputLoop); inputLoop=null; }
+}
+
 function updateLobbyUI() {
-  const players = Object.values(gameState.players);
-  const pl = document.getElementById('lobby-players');
-  pl.innerHTML = '';
-  players.forEach(p => {
-    const div = document.createElement('div');
-    div.className = 'player-item';
-    div.innerHTML = `<div class="pi-dot" style="background:${p.color}"></div><span class="pi-name">${p.name}</span>${p.isAdmin?'<span class="pi-admin">ADMIN</span>':''}`;
-    pl.appendChild(div);
+  const players=Object.values(gameState.players);
+  const pl=document.getElementById('lobby-players');
+  pl.innerHTML='';
+  players.forEach(p=>{
+    const d=document.createElement('div'); d.className='player-item';
+    d.innerHTML=`<div class="pi-dot" style="background:${p.color}"></div><span class="pi-name">${p.name}</span>${p.isAdmin?'<span class="pi-admin">ADMIN</span>':''}`;
+    pl.appendChild(d);
   });
-  if(isAdmin) {
-    const btn = document.getElementById('start-btn');
-    btn.disabled = players.length < 1;
-    btn.textContent = players.length < 1 ? 'Need players...' : `START RACE 🏁 (${players.length}P)`;
+  if(isAdmin){
+    const btn=document.getElementById('start-btn');
+    btn.disabled=players.length<1;
+    btn.textContent=players.length<1?'Need players...':`START RACE 🏁 (${players.length}P)`;
   }
 }
 
 function sendSettings() {
   if(!isAdmin) return;
-  const map = document.getElementById('map-select').value;
-  const laps = parseInt(document.getElementById('laps-select').value);
-  ws.send(JSON.stringify({ type: 'admin_settings', map, laps }));
+  send({type:'admin_settings', map:document.getElementById('map-select').value, laps:parseInt(document.getElementById('laps-select').value)});
 }
 
-function startGame() {
-  ws.send(JSON.stringify({ type: 'start_game' }));
-}
-
-// ==================== COUNTDOWN ====================
+// ── COUNTDOWN ───────────────────────────────────────────
 function showCountdown(val) {
-  const ov = document.getElementById('countdown-overlay');
-  ov.style.display = 'flex';
-  const el = document.getElementById('cd-num');
-  el.textContent = val > 0 ? val : 'GO!';
-  el.style.animation = 'none';
-  el.offsetHeight;
-  el.style.animation = 'cdPop 0.9s ease-out forwards';
-  if(val === 0) {
-    setTimeout(() => { ov.style.display = 'none'; }, 800);
-  }
+  const ov=document.getElementById('cd-overlay');
+  const el=document.getElementById('cd-num');
+  ov.classList.add('show');
+  el.textContent=val>0?val:'GO!';
+  el.className='cd-num'+(val===0?' cd-go':'');
+  el.style.animation='none'; void el.offsetHeight;
+  el.style.animation='cdPop 0.85s ease-out forwards';
+  if(val===0) setTimeout(()=>ov.classList.remove('show'),800);
 }
 
-// ==================== RACE CONTROLLER ====================
-function startController() {
+// ── RACE ────────────────────────────────────────────────
+function startRace() {
   document.getElementById('lobby-screen').classList.add('hidden');
-  document.getElementById('race-screen').classList.remove('hidden');
-  setupControls();
+  document.getElementById('race-screen').classList.add('show');
+  bindButtons();
+  bindLayoutToggle();
+  setupTilt();
   startInputLoop();
-  updateRaceHUD();
 }
 
-function setupControls() {
-  // Touch buttons
-  const btns = [
-    ['btn-left', () => { controlState.steering = -1; }, () => { controlState.steering = 0; }],
-    ['btn-right', () => { controlState.steering = 1; }, () => { if(controlState.steering > 0) controlState.steering = 0; }],
-    ['btn-gas', () => { controlState.gas = true; }, () => { controlState.gas = false; }],
-    ['btn-brake', () => { controlState.brake = true; }, () => { controlState.brake = false; }],
-    ['tilt-gas', () => { controlState.gas = true; }, () => { controlState.gas = false; }],
-    ['tilt-brake', () => { controlState.brake = true; }, () => { controlState.brake = false; }],
+// ── TOUCH BUTTON BINDING ────────────────────────────────
+// This is the core fix: each button gets its own touchstart/touchend
+// with passive:false so we can preventDefault (stops scroll/zoom)
+// but touch-action:manipulation on the element handles the 300ms delay.
+function bindButtons() {
+  const map = [
+    // [ elementId, onDown, onUp ]
+    ['btn-left',   ()=>{ctrl.steering=-1;},  ()=>{if(ctrl.steering<0)ctrl.steering=0;}],
+    ['btn-right',  ()=>{ctrl.steering=1;},   ()=>{if(ctrl.steering>0)ctrl.steering=0;}],
+    ['btn-gas',    ()=>{ctrl.gas=true;},      ()=>{ctrl.gas=false;}],
+    ['btn-brake',  ()=>{ctrl.brake=true;},    ()=>{ctrl.brake=false;}],
+    ['tilt-gas',   ()=>{ctrl.gas=true;},      ()=>{ctrl.gas=false;}],
+    ['tilt-brake', ()=>{ctrl.brake=true;},    ()=>{ctrl.brake=false;}],
   ];
 
-  btns.forEach(([id, down, up]) => {
+  map.forEach(([id, down, up]) => {
     const el = document.getElementById(id);
-    if(!el) return;
-    ['touchstart','mousedown'].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); down(); el.classList.add('pressed'); }, {passive:false}));
-    ['touchend','mouseup','touchcancel'].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); up(); el.classList.remove('pressed'); }, {passive:false}));
-  });
+    if (!el) return;
 
-  // Gyroscope / tilt steering
-  setupTilt();
+    // ---- TOUCH (mobile) ----
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault();   // must prevent default to avoid ghost clicks & scroll
+      e.stopPropagation();
+      down();
+      el.classList.add('pressed');
+    }, { passive: false });   // passive:false is REQUIRED for preventDefault to work
+
+    el.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      up();
+      el.classList.remove('pressed');
+    }, { passive: false });
+
+    el.addEventListener('touchcancel', (e) => {
+      e.preventDefault();
+      up();
+      el.classList.remove('pressed');
+    }, { passive: false });
+
+    // ---- MOUSE (desktop testing) ----
+    el.addEventListener('mousedown',  () => { down(); el.classList.add('pressed'); });
+    el.addEventListener('mouseup',    () => { up();   el.classList.remove('pressed'); });
+    el.addEventListener('mouseleave', () => { up();   el.classList.remove('pressed'); });
+  });
 }
 
-function setupTilt() {
-  if(typeof DeviceOrientationEvent !== 'undefined') {
-    if(typeof DeviceOrientationEvent.requestPermission === 'function') {
-      // iOS 13+ requires permission
-      document.getElementById('lb-tilt').addEventListener('click', async () => {
-        try {
-          const perm = await DeviceOrientationEvent.requestPermission();
-          if(perm === 'granted') {
-            gyroPermissionGranted = true;
-            startTiltListener();
-          }
-        } catch(e) { console.log('Gyro permission denied'); }
-      }, { once: true });
-    } else {
-      gyroPermissionGranted = true;
-      startTiltListener();
-    }
+// ── LAYOUT TOGGLE ───────────────────────────────────────
+function bindLayoutToggle() {
+  document.getElementById('lb-buttons').addEventListener('click', () => setLayout('buttons'));
+  document.getElementById('lb-tilt').addEventListener('click',   () => setLayout('tilt'));
+  document.getElementById('restart-btn').addEventListener('click', () => {
+    send({type:'restart'});
+    returnToLobby();
+  });
+}
+
+function setLayout(l) {
+  layout = l;
+  const bDiv = document.getElementById('ctrl-buttons');
+  const tDiv = document.getElementById('ctrl-tilt');
+  if(l==='buttons'){
+    bDiv.style.display='grid'; tDiv.classList.remove('show');
+    document.getElementById('lb-buttons').classList.add('active');
+    document.getElementById('lb-tilt').classList.remove('active');
+    ctrl.steering=0;
+  } else {
+    bDiv.style.display='none'; tDiv.classList.add('show');
+    document.getElementById('lb-tilt').classList.add('active');
+    document.getElementById('lb-buttons').classList.remove('active');
   }
 }
 
-function startTiltListener() {
-  window.addEventListener('deviceorientation', (e) => {
-    if(currentLayout !== 'tilt') return;
-    const gamma = e.gamma || 0; // left-right tilt (-90 to 90)
-    controlState.steering = Math.max(-1, Math.min(1, gamma / 25));
-  });
+// ── TILT / GYROSCOPE ────────────────────────────────────
+function setupTilt() {
+  const attach = () => {
+    window.addEventListener('deviceorientation', (e) => {
+      if(layout!=='tilt') return;
+      const g = e.gamma||0;   // left/right tilt: -90 to 90
+      ctrl.steering = Math.max(-1,Math.min(1, g/22));
+      const bar = document.getElementById('tilt-bar');
+      if(bar) bar.style.width = ((ctrl.steering+1)/2*100)+'%';
+    });
+  };
+  if(typeof DeviceOrientationEvent!=='undefined' &&
+     typeof DeviceOrientationEvent.requestPermission==='function') {
+    // iOS 13+ needs a user-gesture permission request
+    document.getElementById('lb-tilt').addEventListener('click', async () => {
+      try {
+        if(await DeviceOrientationEvent.requestPermission()==='granted') attach();
+      } catch(e){}
+    });
+  } else {
+    attach(); // Android + older iOS — no permission needed
+  }
 }
 
-function setLayout(layout) {
-  currentLayout = layout;
-  document.getElementById('buttons-layout').style.display = layout === 'buttons' ? 'flex' : 'none';
-  document.getElementById('tilt-layout').style.display = layout === 'tilt' ? 'flex' : 'none';
-  document.getElementById('tilt-hint').style.display = layout === 'tilt' ? 'flex' : 'none';
-
-  document.querySelectorAll('.layout-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('lb-' + layout).classList.add('active');
-
-  if(layout !== 'buttons') controlState.steering = 0;
-}
-
+// ── INPUT LOOP ───────────────────────────────────────────
 function startInputLoop() {
   if(inputLoop) clearInterval(inputLoop);
   inputLoop = setInterval(() => {
-    if(ws && ws.readyState === 1) {
-      ws.send(JSON.stringify({
-        type: 'input',
-        steering: controlState.steering,
-        gas: controlState.gas,
-        brake: controlState.brake
-      }));
-    }
-    updateRaceHUD();
+    send({type:'input', steering:ctrl.steering, gas:ctrl.gas, brake:ctrl.brake});
+    // Update HUD
+    const laps=gameState.laps||3;
+    document.getElementById('rc-lap').textContent=`LAPS: ${laps}`;
+    document.getElementById('rc-speed').textContent=ctrl.gas?'🟢 GAS':ctrl.brake?'🔴 BRK':'⚪ —';
+    document.getElementById('rc-pos').textContent=ctrl.steering<-0.1?'◀ LEFT':ctrl.steering>0.1?'▶ RIGHT':'⬆ STRAIGHT';
   }, 50);
 }
 
-// ==================== HUD ====================
-let myPlayerData = { speed:0, lap:0, checkpoint:0 };
-let allPlayersData = {};
-
-// Listen for position sync if needed
-function updateRaceHUD() {
-  const laps = gameState.laps || 3;
-  const sp = myPlayerData.speed || 0;
-  document.getElementById('rc-speed').textContent = Math.round(sp) + ' km/h';
-  document.getElementById('rc-lap').textContent = `LAP ${Math.min((myPlayerData.lap||0)+1,laps)}/${laps}`;
+// ── FINISH ───────────────────────────────────────────────
+function showFinish(place, time) {
+  if(inputLoop){ clearInterval(inputLoop); inputLoop=null; }
+  const emojis=['🏆','🥈','🥉','4️⃣','5️⃣','6️⃣'];
+  const titles=['YOU WON!','2ND PLACE!','3RD PLACE!','4TH PLACE','5TH PLACE','6TH PLACE'];
+  document.getElementById('finish-emoji').textContent=emojis[place-1]||'🏁';
+  document.getElementById('finish-title').textContent=titles[place-1]||'FINISHED!';
+  const m=Math.floor(time/60), s=(time%60).toFixed(2);
+  document.getElementById('finish-time-disp').textContent=`Time: ${m}:${s.padStart(5,'0')}`;
+  if(isAdmin){ document.getElementById('admin-restart').style.display='block'; document.getElementById('finish-hint').style.display='none'; }
+  document.getElementById('finish-overlay').classList.add('show');
+  if(navigator.vibrate) navigator.vibrate([200,100,200]);
 }
 
-// ==================== FINISH ====================
-function showMyFinish(place, time) {
-  if(inputLoop) clearInterval(inputLoop);
-  const emojis = ['🏆','🥈','🥉','4️⃣','5️⃣','6️⃣'];
-  const titles = ['YOU WON!','2ND PLACE!','3RD PLACE!','4TH PLACE','5TH PLACE','6TH PLACE'];
-  document.getElementById('finish-place').textContent = emojis[place-1] || '🏁';
-  document.getElementById('finish-title').textContent = titles[place-1] || 'FINISHED!';
-  const m = Math.floor(time/60), s = (time%60).toFixed(2);
-  document.getElementById('finish-time-disp').textContent = `Time: ${m}:${s.padStart(5,'0')}`;
-  if(isAdmin) { document.getElementById('admin-restart').style.display='block'; document.getElementById('finish-hint').style.display='none'; }
-  document.getElementById('finish-overlay').style.display = 'flex';
-  vibrate([200,100,200]);
-}
-
-function showRaceEnded(results) {
-  document.getElementById('finish-overlay').style.display = 'flex';
-  document.getElementById('finish-place').textContent = '🏁';
-  document.getElementById('finish-title').textContent = 'RACE OVER';
-  if(isAdmin) document.getElementById('admin-restart').style.display='block';
-}
-
-function restartGame() {
-  ws.send(JSON.stringify({ type: 'restart' }));
-  document.getElementById('finish-overlay').style.display = 'none';
-  document.getElementById('race-screen').classList.add('hidden');
-  document.getElementById('lobby-screen').classList.remove('hidden');
-  if(inputLoop) clearInterval(inputLoop);
-  controlState = { gas:false, brake:false, steering:0 };
-}
-
-// ==================== UTILS ====================
-function vibrate(pattern) {
-  if(navigator.vibrate) navigator.vibrate(pattern);
-}
-
-// Prevent scroll/zoom on touch
-document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-document.addEventListener('touchstart', e => { if(e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') e.preventDefault(); }, { passive: false });
-
-// ==================== INIT ====================
+// ── INIT ─────────────────────────────────────────────────
 connect();
 </script>
 </body>
