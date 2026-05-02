@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>🏁 TURBO RUSH — Monitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap');
   *{margin:0;padding:0;box-sizing:border-box;}
@@ -201,6 +202,7 @@ function showCountdown(val) {
 }
 
 // ==================== RACE ENGINE ====================
+const WORLD_SIZE = 3000;
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 let animFrame = null;
@@ -214,10 +216,7 @@ function startRace() {
   document.getElementById('hud').style.display = 'block';
   document.getElementById('mini-standings').style.display = 'block';
 
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-
-  track = buildTrack(gameState.map, canvas.width, canvas.height);
+  track = buildTrack(gameState.map, WORLD_SIZE, WORLD_SIZE);
   raceStartTime = startTime;
 
   // Initialize player states on track
@@ -237,6 +236,7 @@ function startRace() {
 
   document.getElementById('hud-map').textContent = (MAP_NAMES[gameState.map]||'').toUpperCase();
 
+  initThreeJS();
   gameLoop();
   // Poll inputs from server
   setInterval(() => { if(ws.readyState===1) ws.send(JSON.stringify({type:'get_inputs'})); }, 50);
@@ -247,11 +247,8 @@ function gameLoop(ts=0) {
   const dt = Math.min((ts - lastTime)/1000, 0.05);
   lastTime = ts;
 
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-
   updatePhysics(dt);
-  drawScene();
+  drawScene3D();
   updateHUD();
   updateStandings();
 
@@ -259,11 +256,11 @@ function gameLoop(ts=0) {
 }
 
 // ==================== PHYSICS ====================
-const MAX_SPEED = 280; // px/sec
-const ACCEL = 320;
-const BRAKE_FORCE = 500;
-const FRICTION = 180;
-const STEER_SPEED = 2.8;
+const MAX_SPEED = 450; 
+const ACCEL = 500;
+const BRAKE_FORCE = 750;
+const FRICTION = 270;
+const STEER_SPEED = 3.2;
 const OFF_ROAD_FRICTION = 0.4;
 
 function updatePhysics(dt) {
@@ -335,8 +332,8 @@ function updatePhysics(dt) {
     ps.y += ps.vy * dt;
 
     // Keep in bounds
-    ps.x = Math.max(30, Math.min(canvas.width-30, ps.x));
-    ps.y = Math.max(30, Math.min(canvas.height-30, ps.y));
+    ps.x = Math.max(30, Math.min(WORLD_SIZE-30, ps.x));
+    ps.y = Math.max(30, Math.min(WORLD_SIZE-30, ps.y));
 
     // Trail
     ps.trail.push({x:ps.x,y:ps.y});
@@ -526,218 +523,184 @@ function isOnTrack(px,py,track){
 }
 
 // ==================== RENDER ====================
-function drawScene(){
-  if(!track)return;
-  const T=track.theme;
-  
-  const humans = Object.values(playerStates).filter(p => !p.isBot);
-  const viewTargets = humans.length > 0 ? humans : Object.values(playerStates);
-  if (viewTargets.length === 0) return;
+let scene, camera, renderer, carMeshes = {};
 
-  const W = canvas.width;
-  const H = canvas.height;
+function initThreeJS() {
+  if (renderer) document.body.removeChild(renderer.domElement);
   
-  let cols = 1, rows = 1;
-  if (viewTargets.length === 2) { cols = 2; rows = 1; }
-  else if (viewTargets.length === 3 || viewTargets.length === 4) { cols = 2; rows = 2; }
-  else if (viewTargets.length > 4) { cols = 3; rows = 2; }
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(track.theme.sky || '#87CEEB');
+  scene.fog = new THREE.Fog(track.theme.sky || '#87CEEB', 300, 2000);
+
+  const ambient = new THREE.AmbientLight(0xffffff, 0.7);
+  scene.add(ambient);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  dirLight.position.set(1000, 2000, 1000);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, canvas: document.getElementById('canvas') });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setScissorTest(true);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 1, 4000);
+
+  // Generate 2D Texture for Ground
+  const offCanvas = document.createElement('canvas');
+  const TS = WORLD_SIZE;
+  offCanvas.width = TS;
+  offCanvas.height = TS;
+  const ctxOff = offCanvas.getContext('2d');
+  
+  ctxOff.fillStyle = track.theme.bg || '#1a1a2e';
+  ctxOff.fillRect(0, 0, TS, TS);
+  
+  ctxOff.strokeStyle = track.theme.grass || '#1a3a1a';
+  ctxOff.lineWidth = track.trackW + 50;
+  ctxOff.lineCap = 'round'; ctxOff.lineJoin = 'round';
+  ctxOff.beginPath(); ctxOff.moveTo(track.points[0].x, track.points[0].y);
+  for(let i=1; i<track.points.length; i++) ctxOff.lineTo(track.points[i].x, track.points[i].y);
+  ctxOff.closePath(); ctxOff.stroke();
+
+  ctxOff.strokeStyle = track.theme.road || '#333';
+  ctxOff.lineWidth = track.trackW;
+  ctxOff.beginPath(); ctxOff.moveTo(track.points[0].x, track.points[0].y);
+  for(let i=1; i<track.points.length; i++) ctxOff.lineTo(track.points[i].x, track.points[i].y);
+  ctxOff.closePath(); ctxOff.stroke();
+
+  ctxOff.strokeStyle = track.theme.line || '#fff';
+  ctxOff.lineWidth = 2; ctxOff.setLineDash([30, 30]);
+  ctxOff.beginPath(); ctxOff.moveTo(track.points[0].x, track.points[0].y);
+  for(let i=1; i<track.points.length; i++) ctxOff.lineTo(track.points[i].x, track.points[i].y);
+  ctxOff.closePath(); ctxOff.stroke(); ctxOff.setLineDash([]);
+  
+  ctxOff.strokeStyle = 'rgba(255,255,0,0.3)'; ctxOff.lineWidth=6;
+  for(let cp of track.checkpoints) {
+    ctxOff.beginPath(); ctxOff.arc(cp.x, cp.y, cp.r, 0, Math.PI*2); ctxOff.stroke();
+  }
+
+  const p0 = track.points[0], p1 = track.points[1];
+  const angle = Math.atan2(p1.y-p0.y, p1.x-p0.x) + Math.PI/2;
+  const hw = track.trackW/2;
+  ctxOff.save(); ctxOff.translate(p0.x, p0.y); ctxOff.rotate(angle);
+  for(let i=0; i<8; i++){ ctxOff.fillStyle = i%2===0?'#fff':'#000'; ctxOff.fillRect(-hw + i*(hw*2/8), -10, hw*2/8, 20); }
+  ctxOff.restore();
+
+  const tex = new THREE.CanvasTexture(offCanvas);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  
+  const planeGeo = new THREE.PlaneGeometry(TS, TS);
+  planeGeo.rotateX(-Math.PI/2);
+  planeGeo.translate(TS/2, 0, TS/2);
+  const planeMat = new THREE.MeshLambertMaterial({ map: tex });
+  const ground = new THREE.Mesh(planeGeo, planeMat);
+  ground.receiveShadow = true;
+  scene.add(ground);
+  
+  track.obstacles.forEach(obs => {
+    let geo, mat = new THREE.MeshLambertMaterial({color: obs.color});
+    let yPos = 0;
+    if (obs.bounce || obs.label==='🧱' || obs.label==='🪨') {
+      if (obs.label==='🛢️' || obs.label==='🛢') geo = new THREE.CylinderGeometry(obs.r, obs.r, 30, 16);
+      else if (obs.label==='🔺') geo = new THREE.ConeGeometry(obs.r, 30, 16);
+      else if (obs.label==='⭕') { geo = new THREE.TorusGeometry(obs.r, 5, 8, 16); geo.rotateX(Math.PI/2); }
+      else geo = new THREE.BoxGeometry(obs.r*2, 30, obs.r*2);
+      yPos = 15;
+    } else {
+      geo = new THREE.CylinderGeometry(obs.r, obs.r, 2, 16);
+      yPos = 1;
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(obs.x, yPos, obs.y);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+  });
+}
+
+function createCarMesh(color) {
+  const group = new THREE.Group();
+  
+  const bodyMat = new THREE.MeshLambertMaterial({color: color});
+  const bodyGeo = new THREE.BoxGeometry(36, 10, 18);
+  bodyGeo.translate(0, 7, 0); 
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.castShadow = true;
+  group.add(body);
+  
+  const roofMat = new THREE.MeshLambertMaterial({color: 0x111111});
+  const roofGeo = new THREE.BoxGeometry(18, 6, 14);
+  roofGeo.translate(-4, 15, 0); 
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.castShadow = true;
+  group.add(roof);
+
+  const wheelGeo = new THREE.CylinderGeometry(5, 5, 4, 16);
+  wheelGeo.rotateX(Math.PI/2);
+  const wheelMat = new THREE.MeshLambertMaterial({color: 0x222222});
+  const wPos = [[12, 5, 10], [12, 5, -10], [-12, 5, 10], [-12, 5, -10]];
+  wPos.forEach(pos => {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.position.set(...pos);
+    group.add(w);
+  });
+  
+  return group;
+}
+
+function drawScene3D() {
+  if(!scene) return;
+  const humans = Object.values(playerStates).filter(p => !p.isBot);
+  const targets = humans.length > 0 ? humans : Object.values(playerStates);
+  if (targets.length === 0) return;
+
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  
+  let cols=1, rows=1;
+  if(targets.length===2) { cols=2; rows=1; }
+  else if(targets.length>2 && targets.length<=4) { cols=2; rows=2; }
+  else if(targets.length>4) { cols=3; rows=2; }
   
   const vpW = W / cols;
   const vpH = H / rows;
 
-  ctx.fillStyle=T.bg;
-  ctx.fillRect(0,0,canvas.width,canvas.height);
+  Object.values(playerStates).forEach(ps => {
+    if(!carMeshes[ps.id]) {
+      carMeshes[ps.id] = createCarMesh(ps.color);
+      scene.add(carMeshes[ps.id]);
+    }
+    const mesh = carMeshes[ps.id];
+    mesh.position.set(ps.x, 0, ps.y);
+    mesh.rotation.y = -ps.angle;
+  });
 
-  for (let i = 0; i < viewTargets.length; i++) {
-    const target = viewTargets[i];
+  for(let i=0; i<targets.length; i++) {
+    const t = targets[i];
     const c = i % cols;
     const r = Math.floor(i / cols);
     const vx = c * vpW;
-    const vy = r * vpH;
+    const vy = H - (r + 1) * vpH; 
     
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(vx, vy, vpW, vpH);
-    ctx.clip();
+    renderer.setViewport(vx, vy, vpW, vpH);
+    renderer.setScissor(vx, vy, vpW, vpH);
     
-    // Viewport background
-    ctx.fillStyle = T.bg;
-    ctx.fillRect(vx, vy, vpW, vpH);
+    camera.aspect = vpW / vpH;
+    camera.updateProjectionMatrix();
     
-    // Camera transformations
-    ctx.translate(vx + vpW/2, vy + vpH/2);
-    ctx.rotate(-target.angle - Math.PI/2);
-    ctx.translate(-target.x, -target.y);
+    const camDist = 140;
+    const camHeight = 55;
+    camera.position.set(
+      t.x - Math.cos(t.angle)*camDist, 
+      camHeight, 
+      t.y - Math.sin(t.angle)*camDist
+    );
+    camera.lookAt(t.x + Math.cos(t.angle)*60, 0, t.y + Math.sin(t.angle)*60);
     
-    drawTrackSurface();
-    drawObstacles();
-    drawCheckpointLines();
-    drawStartLine();
-    drawPlayers();
-    drawParticles();
-    
-    ctx.restore();
-    
-    // Viewport border
-    if (viewTargets.length > 1) {
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(vx, vy, vpW, vpH);
-    }
+    renderer.render(scene, camera);
   }
 }
-
-function drawTrackSurface(){
-  const T=track.theme;
-  const pts=track.points;
-  const tw=track.trackW;
-
-  // Grass border (wider)
-  ctx.strokeStyle=T.grass||'#1a3a1a';
-  ctx.lineWidth=tw+30;
-  ctx.lineCap='round';
-  ctx.lineJoin='round';
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x,pts[0].y);
-  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
-  ctx.closePath();
-  ctx.stroke();
-
-  // Road
-  ctx.strokeStyle=T.road||'#333';
-  ctx.lineWidth=tw;
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x,pts[0].y);
-  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
-  ctx.closePath();
-  ctx.stroke();
-
-  // Center dashes
-  ctx.strokeStyle=T.line||'#fff';
-  ctx.lineWidth=2;
-  ctx.setLineDash([20,20]);
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x,pts[0].y);
-  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Neon glow effect
-  if(T.glow){
-    ctx.shadowBlur=20; ctx.shadowColor=T.line;
-    ctx.strokeStyle=T.line; ctx.lineWidth=3;
-    ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y);
-    for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
-    ctx.closePath(); ctx.stroke();
-    ctx.shadowBlur=0;
-  }
-}
-
-function drawStartLine(){
-  const p0=track.points[0],p1=track.points[1];
-  const angle=Math.atan2(p1.y-p0.y,p1.x-p0.x)+Math.PI/2;
-  const hw=track.trackW/2;
-  ctx.save();
-  ctx.translate(p0.x,p0.y);
-  ctx.rotate(angle);
-  for(let i=0;i<8;i++){
-    ctx.fillStyle=i%2===0?'#fff':'#000';
-    ctx.fillRect(-hw+i*(hw*2/8),-5,hw*2/8,10);
-  }
-  ctx.restore();
-}
-
-function drawCheckpointLines(){
-  for(let i=0;i<track.checkpoints.length;i++){
-    const cp=track.checkpoints[i];
-    ctx.beginPath();
-    ctx.arc(cp.x,cp.y,cp.r,0,Math.PI*2);
-    ctx.strokeStyle='rgba(255,255,0,0.15)';
-    ctx.lineWidth=2;
-    ctx.stroke();
-  }
-}
-
-const OBS_ICONS={'oil':'🛢️','bump':'🪨','wall':'🧱','mud':'🟫','ice':'🧊','barrel':'🔶','tire':'⭕','cone':'🔺','puddle':'💧','sand':'🏜️'};
-function drawObstacles(){
-  for(const obs of track.obstacles){
-    ctx.save();
-    ctx.globalAlpha=0.85;
-    ctx.beginPath();
-    ctx.arc(obs.x,obs.y,obs.r,0,Math.PI*2);
-    ctx.fillStyle=obs.color||'#555';
-    ctx.fill();
-    ctx.restore();
-    ctx.font=`${obs.r}px serif`;
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.fillText(obs.label||'●',obs.x,obs.y);
-  }
-}
-
-function drawPlayers(){
-  const sorted=[...Object.values(playerStates)].sort((a,b)=>b.speed-a.speed);
-  for(const ps of sorted){
-    // Trail
-    if(ps.trail.length>2){
-      ctx.beginPath();
-      ctx.moveTo(ps.trail[0].x,ps.trail[0].y);
-      for(let i=1;i<ps.trail.length;i++) ctx.lineTo(ps.trail[i].x,ps.trail[i].y);
-      ctx.strokeStyle=ps.color+'55';
-      ctx.lineWidth=6;
-      ctx.lineCap='round';
-      ctx.stroke();
-    }
-
-    ctx.save();
-    ctx.translate(ps.x,ps.y);
-    ctx.rotate(ps.angle);
-
-    // Car shadow
-    ctx.fillStyle='rgba(0,0,0,0.3)';
-    ctx.fillRect(-17,6,34,12);
-
-    // Car body
-    ctx.fillStyle=ps.color;
-    ctx.beginPath();
-    ctx.roundRect(-18,-10,36,20,4);
-    ctx.fill();
-
-    // Windshield
-    ctx.fillStyle='rgba(180,220,255,0.8)';
-    ctx.fillRect(-2,-7,14,14);
-
-    // Wheels
-    ctx.fillStyle='#222';
-    [[-14,-10],[-14,10],[12,-10],[12,10]].forEach(([wx,wy])=>{ctx.fillRect(wx-4,wy-4,8,8);});
-
-    // Name tag
-    ctx.rotate(-ps.angle+ps.angle);
-    ctx.restore();
-
-    // Name above car
-    ctx.font='bold 11px Rajdhani,sans-serif';
-    ctx.textAlign='center';
-    ctx.fillStyle='#fff';
-    ctx.strokeStyle='#000';
-    ctx.lineWidth=3;
-    ctx.strokeText(ps.name.split(' ')[0],ps.x,ps.y-22);
-    ctx.fillText(ps.name.split(' ')[0],ps.x,ps.y-22);
-
-    // Speed indicator below car
-    if(ps.speed>10){
-      const spd=Math.round(ps.speed);
-      ctx.font='9px Orbitron,monospace';
-      ctx.fillStyle=ps.color;
-      ctx.strokeText(spd+'km/h',ps.x,ps.y+28);
-      ctx.fillText(spd+'km/h',ps.x,ps.y+28);
-    }
-  }
-}
-
-let particles=[];
-function drawParticles(){ particles=particles.filter(p=>{p.life-=0.02;ctx.globalAlpha=p.life;ctx.fillStyle=p.color;ctx.fillRect(p.x-2,p.y-2,4,4);p.x+=p.vx;p.y+=p.vy;return p.life>0;}); ctx.globalAlpha=1; }
 
 // ==================== HUD ====================
 function updateHUD(){
@@ -801,12 +764,17 @@ ws.addEventListener('message', e=>{
     canvas.style.display='none';
     document.getElementById('lobby').style.display='flex';
     gameState=msg.state; playerStates={}; inputs={}; raceStartTime=null; track=null;
+    if(scene) { Object.values(carMeshes).forEach(m=>scene.remove(m)); carMeshes={}; }
     updateLobbyUI();
     cancelAnimationFrame(animFrame);
   }
 });
 
-window.addEventListener('resize',()=>{if(canvas.style.display!=='none'){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}});
+window.addEventListener('resize',()=>{
+  if(canvas.style.display!=='none' && renderer){
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+});
 </script>
 </body>
 </html>

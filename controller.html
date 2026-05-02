@@ -466,7 +466,6 @@ function startRace() {
 }
 
 // ── TOUCH BUTTON BINDING ────────────────────────────────
-// Refactored to use Pointer Events for robust touch and mouse support
 function bindButtons() {
   const map = [
     ['btn-left',   ()=>{ctrl.steering=-1;},  ()=>{if(ctrl.steering<0)ctrl.steering=0;}],
@@ -481,25 +480,16 @@ function bindButtons() {
     const el = document.getElementById(id);
     if (!el) return;
 
-    el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      down();
-      el.classList.add('pressed');
-      el.setPointerCapture(e.pointerId);
-    });
+    const handleDown = (e) => { e.preventDefault(); e.stopPropagation(); down(); el.classList.add('pressed'); };
+    const handleUp = (e) => { e.preventDefault(); e.stopPropagation(); up(); el.classList.remove('pressed'); };
 
-    el.addEventListener('pointerup', (e) => {
-      e.preventDefault();
-      up();
-      el.classList.remove('pressed');
-      el.releasePointerCapture(e.pointerId);
-    });
-
-    el.addEventListener('pointercancel', (e) => {
-      e.preventDefault();
-      up();
-      el.classList.remove('pressed');
-    });
+    el.addEventListener('touchstart', handleDown, { passive: false });
+    el.addEventListener('touchend', handleUp, { passive: false });
+    el.addEventListener('touchcancel', handleUp, { passive: false });
+    
+    el.addEventListener('mousedown', handleDown);
+    el.addEventListener('mouseup', handleUp);
+    el.addEventListener('mouseleave', handleUp);
   });
 }
 
