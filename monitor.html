@@ -393,22 +393,66 @@ function buildTrack(mapId, W, H) {
 }
 
 function makeCircuitTrack(W, H, points, opts={}) {
-  const trackW = 80;
+  const trackW = 160;
   const startPt = points[0];
   const startAngle = Math.atan2(points[1].y-points[0].y, points[1].x-points[0].x);
   const startPositions = [];
   for(let i=0;i<6;i++){
     const row = Math.floor(i/2), col = i%2;
     startPositions.push({
-      x: startPt.x + Math.cos(startAngle+Math.PI/2)*(col===0?-20:20) - Math.cos(startAngle)*row*55,
-      y: startPt.y + Math.sin(startAngle+Math.PI/2)*(col===0?-20:20) - Math.sin(startAngle)*row*55,
+      x: startPt.x + Math.cos(startAngle+Math.PI/2)*(col===0?-30:30) - Math.cos(startAngle)*row*70,
+      y: startPt.y + Math.sin(startAngle+Math.PI/2)*(col===0?-30:30) - Math.sin(startAngle)*row*70,
       angle: startAngle
     });
   }
   const checkpoints = [];
   const step = Math.max(1, Math.floor(points.length/10));
-  for(let i=0;i<points.length;i+=step) checkpoints.push({x:points[i].x,y:points[i].y,r:60});
-  return { points, trackW, startPositions, checkpoints, obstacles: opts.obstacles||[], theme: opts.theme||{bg:'#1a1a2e',road:'#333',grass:'#1a3a1a',line:'#fff'} };
+  for(let i=0;i<points.length;i+=step) checkpoints.push({x:points[i].x,y:points[i].y,r:100});
+
+  const scenery = [];
+  const themeType = opts.theme?.type || 'city';
+  
+  for (let i=0; i<150; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    
+    let minD = Infinity;
+    for(const pt of points) {
+      const d = Math.hypot(pt.x-x, pt.y-y);
+      if(d < minD) minD = d;
+    }
+    
+    if (minD > trackW/2 + 80) {
+      if (themeType === 'city' || themeType === 'neon') {
+        scenery.push({
+          type: 'building', x, y, 
+          w: 40 + Math.random()*100,
+          h: 150 + Math.random()*350,
+          d: 40 + Math.random()*100,
+          color: themeType==='neon' ? (Math.random()>0.8?'#ff00ff':'#111130') : (Math.random()>0.5?'#222':'#3a3a4a')
+        });
+      } else {
+        if (x < W * 0.45) {
+          scenery.push({
+            type: 'mountain', x, y,
+            r: 100 + Math.random()*200,
+            h: 200 + Math.random()*500,
+            color: opts.theme?.grass || '#555'
+          });
+        } else if (x > W * 0.55) {
+          scenery.push({
+            type: 'depth', x, y,
+            w: 120 + Math.random()*150,
+            h: 1,
+            d: 120 + Math.random()*150,
+            color: '#050505'
+          });
+        }
+      }
+    }
+  }
+
+  return { points, trackW, startPositions, checkpoints, obstacles: opts.obstacles||[], scenery, theme: opts.theme||{bg:'#1a1a2e',road:'#333',grass:'#1a3a1a',line:'#fff'} };
 }
 
 function oval(W,H,ox,oy,rx,ry,n=80){
@@ -448,59 +492,59 @@ function buildCityTrack(W,H){
   const path=[{x:W*.2,y:H*.8},{x:W*.2,y:H*.3},{x:W*.35,y:H*.15},{x:W*.65,y:H*.15},{x:W*.8,y:H*.3},{x:W*.8,y:H*.55},{x:W*.65,y:H*.7},{x:W*.5,y:H*.65},{x:W*.35,y:H*.7},{x:W*.2,y:H*.8}];
   for(let i=0;i<path.length-1;i++){const s=path[i],e=path[i+1];for(let t=0;t<1;t+=0.05)pts.push({x:s.x+(e.x-s.x)*t,y:s.y+(e.y-s.y)*t});}
   const obs=[makeObs(W*.4,H*.5,18,'oil'),makeObs(W*.6,H*.4,18,'barrel'),makeObs(W*.3,H*.6,15,'cone'),makeObs(W*.7,H*.45,20,'wall'),makeObs(W*.5,H*.35,16,'bump'),makeObs(W*.45,H*.7,18,'puddle'),makeObs(W*.65,H*.6,15,'tire'),makeObs(W*.25,H*.45,16,'mud'),makeObs(W*.55,H*.25,18,'sand'),makeObs(W*.7,H*.7,15,'cone')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#1a1a2e',road:'#2a2a3e',grass:'#0d1f0d',line:'#fff',sky:'#0a0a1a'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'city',bg:'#1a1a2e',road:'#2a2a3e',grass:'#0d1f0d',line:'#fff',sky:'#0a0a1a'}});
 }
 function buildDesertTrack(W,H){
   const pts=oval(W,H,W/2,H/2,W*.38,H*.38);
   const obs=[makeObs(W*.3,H*.3,20,'sand'),makeObs(W*.7,H*.3,20,'sand'),makeObs(W*.5,H*.5,25,'bump'),makeObs(W*.2,H*.6,18,'sand'),makeObs(W*.8,H*.6,18,'sand'),makeObs(W*.4,H*.2,15,'cone'),makeObs(W*.6,H*.8,15,'cone'),makeObs(W*.3,H*.7,20,'barrel'),makeObs(W*.7,H*.7,20,'barrel'),makeObs(W*.5,H*.3,18,'mud')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#c2a050',road:'#a08030',grass:'#b89040',line:'#fff4aa'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'desert',bg:'#c2a050',road:'#a08030',grass:'#b89040',line:'#fff4aa',sky:'#e6c27a'}});
 }
 function buildSnowTrack(W,H){
   const pts=figure8(W,H);
   const obs=[makeObs(W*.4,H*.4,22,'ice'),makeObs(W*.6,H*.6,22,'ice'),makeObs(W*.3,H*.5,18,'bump'),makeObs(W*.7,H*.5,18,'bump'),makeObs(W*.5,H*.25,20,'ice'),makeObs(W*.5,H*.75,20,'ice'),makeObs(W*.25,H*.35,15,'cone'),makeObs(W*.75,H*.65,15,'cone'),makeObs(W*.4,H*.7,18,'puddle'),makeObs(W*.6,H*.3,18,'puddle')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#d0e8f0',road:'#a0b8c8',grass:'#c8dce8',line:'#fff'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'snow',bg:'#d0e8f0',road:'#a0b8c8',grass:'#c8dce8',line:'#fff',sky:'#e0f0ff'}});
 }
 function buildForestTrack(W,H){
   const pts=[];
   const path=[{x:W*.15,y:H*.5},{x:W*.2,y:H*.2},{x:W*.5,y:H*.1},{x:W*.8,y:H*.2},{x:W*.85,y:H*.5},{x:W*.7,y:H*.75},{x:W*.5,y:H*.85},{x:W*.3,y:H*.75},{x:W*.15,y:H*.5}];
   for(let i=0;i<path.length-1;i++){const s=path[i],e=path[i+1];for(let t=0;t<1;t+=0.04)pts.push({x:s.x+(e.x-s.x)*t,y:s.y+(e.y-s.y)*t});}
   const obs=[makeObs(W*.35,H*.5,20,'mud'),makeObs(W*.65,H*.5,20,'mud'),makeObs(W*.5,H*.4,22,'bump'),makeObs(W*.25,H*.65,18,'tire'),makeObs(W*.75,H*.65,18,'tire'),makeObs(W*.3,H*.3,16,'cone'),makeObs(W*.7,H*.3,16,'cone'),makeObs(W*.4,H*.75,18,'mud'),makeObs(W*.6,H*.75,18,'mud'),makeObs(W*.5,H*.6,20,'barrel')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#0a1a0a',road:'#1a2a1a',grass:'#0a1f0a',line:'#88cc44'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'forest',bg:'#0a1a0a',road:'#1a2a1a',grass:'#0a1f0a',line:'#88cc44',sky:'#102a10'}});
 }
 function buildNeonTrack(W,H){
   const pts=oval(W,H,W/2,H/2,W*.4,H*.35,100);
   const obs=[makeObs(W*.3,H*.4,20,'oil'),makeObs(W*.7,H*.4,20,'oil'),makeObs(W*.5,H*.2,18,'wall'),makeObs(W*.5,H*.8,18,'wall'),makeObs(W*.2,H*.5,16,'cone'),makeObs(W*.8,H*.5,16,'cone'),makeObs(W*.35,H*.65,18,'barrel'),makeObs(W*.65,H*.65,18,'barrel'),makeObs(W*.35,H*.35,15,'tire'),makeObs(W*.65,H*.35,15,'tire')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#050510',road:'#111130',grass:'#050515',line:'#ff00ff',glow:true}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'neon',bg:'#050510',road:'#111130',grass:'#050515',line:'#ff00ff',glow:true,sky:'#020208'}});
 }
 function buildVolcanoTrack(W,H){
   const pts=[];
   for(let i=0;i<80;i++){const a=i/80*Math.PI*2,r=W*.35+Math.sin(a*5)*W*.04;pts.push({x:W/2+Math.cos(a)*r,y:H/2+Math.sin(a)*r*0.7});}
   const obs=[makeObs(W*.4,H*.4,22,'wall'),makeObs(W*.6,H*.4,22,'wall'),makeObs(W*.3,H*.6,18,'bump'),makeObs(W*.7,H*.6,18,'bump'),makeObs(W*.5,H*.3,20,'barrel'),makeObs(W*.5,H*.7,20,'barrel'),makeObs(W*.25,H*.45,16,'cone'),makeObs(W*.75,H*.45,16,'cone'),makeObs(W*.45,H*.55,18,'mud'),makeObs(W*.55,H*.55,18,'mud')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#1a0500',road:'#2a0a00',grass:'#1a0800',line:'#ff4400'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'volcano',bg:'#1a0500',road:'#2a0a00',grass:'#1a0800',line:'#ff4400',sky:'#1a0000'}});
 }
 function buildOceanTrack(W,H){
   const pts=[];
   const path=[{x:W*.1,y:H*.6},{x:W*.2,y:H*.2},{x:W*.5,y:H*.15},{x:W*.8,y:H*.2},{x:W*.9,y:H*.5},{x:W*.75,y:H*.8},{x:W*.5,y:H*.85},{x:W*.25,y:H*.8},{x:W*.1,y:H*.6}];
   for(let i=0;i<path.length-1;i++){const s=path[i],e=path[i+1];for(let t=0;t<1;t+=0.04)pts.push({x:s.x+(e.x-s.x)*t,y:s.y+(e.y-s.y)*t});}
   const obs=[makeObs(W*.4,H*.5,20,'puddle'),makeObs(W*.6,H*.5,20,'puddle'),makeObs(W*.3,H*.4,18,'ice'),makeObs(W*.7,H*.4,18,'ice'),makeObs(W*.5,H*.35,22,'wall'),makeObs(W*.35,H*.65,16,'cone'),makeObs(W*.65,H*.65,16,'cone'),makeObs(W*.5,H*.6,18,'puddle'),makeObs(W*.25,H*.55,15,'tire'),makeObs(W*.75,H*.55,15,'tire')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#001428',road:'#002040',grass:'#001828',line:'#00aaff'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'ocean',bg:'#001428',road:'#002040',grass:'#001828',line:'#00aaff',sky:'#000a1a'}});
 }
 function buildSkyTrack(W,H){
   const pts=figure8(W,H);
   const obs=[makeObs(W*.4,H*.3,18,'ice'),makeObs(W*.6,H*.3,18,'ice'),makeObs(W*.4,H*.7,18,'ice'),makeObs(W*.6,H*.7,18,'ice'),makeObs(W*.3,H*.5,20,'wind'),makeObs(W*.7,H*.5,20,'wind'),makeObs(W*.5,H*.4,16,'cone'),makeObs(W*.5,H*.6,16,'cone'),makeObs(W*.25,H*.4,15,'barrel'),makeObs(W*.75,H*.6,15,'barrel')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#4a6fa5',road:'#6a8fbf',grass:'#87CEEB',line:'#fff'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'sky',bg:'#4a6fa5',road:'#6a8fbf',grass:'#87CEEB',line:'#fff',sky:'#87CEEB'}});
 }
 function buildCaveTrack(W,H){
   const pts=oval(W,H,W/2,H/2,W*.35,H*.38);
   const obs=[makeObs(W*.3,H*.5,22,'wall'),makeObs(W*.7,H*.5,22,'wall'),makeObs(W*.5,H*.25,20,'bump'),makeObs(W*.5,H*.75,20,'bump'),makeObs(W*.35,H*.35,16,'cone'),makeObs(W*.65,H*.65,16,'cone'),makeObs(W*.4,H*.6,18,'mud'),makeObs(W*.6,H*.4,18,'mud'),makeObs(W*.25,H*.6,15,'tire'),makeObs(W*.75,H*.4,15,'tire')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#0a0810',road:'#1a1828',grass:'#0a0a18',line:'#aa44ff'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'cave',bg:'#0a0810',road:'#1a1828',grass:'#0a0a18',line:'#aa44ff',sky:'#050308'}});
 }
 function buildCastleTrack(W,H){
   const pts=[];
   const path=[{x:W*.15,y:H*.85},{x:W*.15,y:H*.15},{x:W*.5,y:H*.1},{x:W*.85,y:H*.15},{x:W*.85,y:H*.85},{x:W*.6,y:H*.85},{x:W*.6,y:H*.55},{x:W*.4,y:H*.55},{x:W*.4,y:H*.85},{x:W*.15,y:H*.85}];
   for(let i=0;i<path.length-1;i++){const s=path[i],e=path[i+1];for(let t=0;t<1;t+=0.04)pts.push({x:s.x+(e.x-s.x)*t,y:s.y+(e.y-s.y)*t});}
   const obs=[makeObs(W*.3,H*.4,20,'wall'),makeObs(W*.7,H*.4,20,'wall'),makeObs(W*.5,H*.35,18,'bump'),makeObs(W*.25,H*.65,16,'barrel'),makeObs(W*.75,H*.65,16,'barrel'),makeObs(W*.4,H*.2,15,'cone'),makeObs(W*.6,H*.2,15,'cone'),makeObs(W*.5,H*.7,20,'mud'),makeObs(W*.3,H*.3,15,'tire'),makeObs(W*.7,H*.3,15,'tire')];
-  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{bg:'#1a1208',road:'#2a2010',grass:'#151008',line:'#d4af37'}});
+  return makeCircuitTrack(W,H,pts,{obstacles:obs,theme:{type:'castle',bg:'#1a1208',road:'#2a2010',grass:'#151008',line:'#d4af37',sky:'#0d0904'}});
 }
 
 // ==================== IS ON TRACK ====================
@@ -621,6 +665,27 @@ function initThreeJS() {
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
   });
+
+  if (track.scenery) {
+    track.scenery.forEach(item => {
+      let geo, mat = new THREE.MeshLambertMaterial({color: item.color});
+      if (item.type === 'building') {
+        geo = new THREE.BoxGeometry(item.w, item.h, item.d);
+        geo.translate(0, item.h/2, 0);
+      } else if (item.type === 'mountain') {
+        geo = new THREE.ConeGeometry(item.r, item.h, 8);
+        geo.translate(0, item.h/2, 0);
+      } else if (item.type === 'depth') {
+        geo = new THREE.BoxGeometry(item.w, item.h, item.d);
+        mat = new THREE.MeshBasicMaterial({color: item.color});
+      }
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(item.x, item.type === 'depth' ? -0.4 : 0, item.y);
+      if (item.type !== 'depth') mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    });
+  }
 }
 
 function createCarMesh(color) {

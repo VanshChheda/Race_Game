@@ -204,9 +204,27 @@
   .finish-time  { font-family:'Orbitron',monospace; font-size:1rem; color:#88aacc; }
   .restart-btn  { margin-top:1rem; padding:0.9rem 2rem; background:linear-gradient(135deg,#ff4444,#ff8c00); border:none; border-radius:12px; color:#fff; font-family:'Orbitron',monospace; font-size:1rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
   .finish-hint  { font-size:0.85rem; color:#556; text-align:center; max-width:280px; }
+
+  /* ===== ROTATE OVERLAY ===== */
+  #rotate-overlay {
+    position: fixed; inset: 0; background: #0a0a0f; z-index: 99999;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    color: #ffd700; font-family: 'Orbitron', monospace; text-align: center; padding: 2rem;
+  }
+  @media (orientation: portrait) {
+    #rotate-overlay { display: flex; }
+  }
+</style>
 </style>
 </head>
 <body>
+
+<!-- ROTATE PROMPT -->
+<div id="rotate-overlay">
+  <div style="font-size: 4rem; margin-bottom: 1rem;">📱➡️</div>
+  <div>PLEASE ROTATE YOUR PHONE</div>
+  <div style="font-size: 0.8rem; color: #88aacc; margin-top: 1rem; font-family: 'Rajdhani', sans-serif;">The controller requires landscape orientation.</div>
+</div>
 
 <!-- JOIN -->
 <div id="join-screen" class="screen">
@@ -393,6 +411,16 @@ function getDeviceId() {
 
 function joinGame() {
   if(!ws||ws.readyState!==1){ setStatus('Not connected yet...'); return; }
+  
+  // Try to lock orientation to landscape
+  try {
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().then(() => {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{});
+      }).catch(()=>{});
+    }
+  } catch(e) {}
+
   const name=document.getElementById('name-input').value.trim()||'Racer';
   document.getElementById('join-btn').disabled=true;
   setStatus('Joining...');
