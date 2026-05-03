@@ -8,9 +8,6 @@
     "dev": "node server.js"
   },
   "dependencies": {
-    "canvas": "^3.2.3",
-    "jsdom": "^29.1.1",
-    "puppeteer": "^24.42.0",
     "ws": "^8.16.0"
   },
   "engines": {

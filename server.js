@@ -6,40 +6,27 @@ const path = require('path');
 const PORT = process.env.PORT || 3000;
 
 const server = http.createServer((req, res) => {
-  let filePath = '';
   const url = req.url.split('?')[0];
-
-  if (url === '/' || url === '/monitor') {
-    filePath = path.join(__dirname, 'monitor.html');
-  } else if (url === '/controller') {
-    filePath = path.join(__dirname, 'controller.html');
-  } else {
-    res.writeHead(404);
-    res.end('Not found');
-    return;
-  }
+  let filePath = '';
+  if (url === '/' || url === '/monitor') filePath = path.join(__dirname, 'monitor.html');
+  else if (url === '/controller') filePath = path.join(__dirname, 'controller.html');
+  else { res.writeHead(404); res.end('Not found'); return; }
 
   fs.readFile(filePath, (err, data) => {
-    if (err) {
-      res.writeHead(500);
-      res.end('Error loading file');
-      return;
-    }
-    const ext = path.extname(filePath);
-    const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css' };
-    res.writeHead(200, { 'Content-Type': mime[ext] || 'text/plain' });
+    if (err) { res.writeHead(500); res.end('Error'); return; }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(data);
   });
 });
 
 const wss = new WebSocket.Server({ server });
 
-// Game state
 let gameState = {
-  phase: 'lobby',      // lobby | countdown | racing | finished
+  phase: 'lobby',
   map: 'city',
   laps: 3,
-  players: {},         // id -> player object
+  botDifficulty: null, // null = no bot, 'easy'|'medium'|'hard'
+  players: {},
   countdown: 0,
   startTime: null,
   raceResults: []
@@ -49,216 +36,158 @@ let monitorWs = null;
 let adminId = null;
 let playerCounter = 0;
 
-const COLORS = ['#FF4444','#44AAFF','#44FF88','#FFD700','#FF8C00','#CC44FF'];
-const NAMES = ['Racer 1','Racer 2','Racer 3','Racer 4','Racer 5','Racer 6'];
+// Track connected IPs to prevent duplicate joins
+const connectedIPs = new Map(); // ip -> playerId
 
-function broadcast(data, excludeWs = null) {
-  const msg = JSON.stringify(data);
-  wss.clients.forEach(client => {
-    if (client !== excludeWs && client.readyState === WebSocket.OPEN) {
-      client.send(msg);
-    }
-  });
-}
+const COLORS = ['#E8192C','#0066FF','#00D4AA','#FFD600','#FF6B00','#AA44FF'];
+const NAMES  = ['Shadow','Blaze','Frost','Volt','Nova','Phantom'];
 
 function sendToMonitor(data) {
-  if (monitorWs && monitorWs.readyState === WebSocket.OPEN) {
+  if (monitorWs && monitorWs.readyState === WebSocket.OPEN)
     monitorWs.send(JSON.stringify(data));
+}
+
+function broadcastPlayers(data) {
+  for (const p of Object.values(gameState.players)) {
+    if (p.ws && p.ws.readyState === WebSocket.OPEN)
+      p.ws.send(JSON.stringify(data));
   }
 }
 
-function sendToPlayer(playerId, data) {
-  const player = gameState.players[playerId];
-  if (player && player.ws && player.ws.readyState === WebSocket.OPEN) {
-    player.ws.send(JSON.stringify(data));
-  }
-}
-
-function getPublicGameState() {
+function getPublicState() {
   const players = {};
   for (const [id, p] of Object.entries(gameState.players)) {
     players[id] = {
-      id: p.id, name: p.name, color: p.color,
-      x: p.x, y: p.y, angle: p.angle,
-      speed: p.speed, lap: p.lap, checkpoint: p.checkpoint,
-      finished: p.finished, finishTime: p.finishTime, place: p.place,
-      isAdmin: p.isAdmin, isBot: p.isBot, difficulty: p.difficulty
+      id: p.id, name: p.name, color: p.color, isAdmin: p.isAdmin, isBot: p.isBot || false,
+      x: p.x, y: p.y, angle: p.angle, speed: p.speed,
+      lap: p.lap, checkpoint: p.checkpoint,
+      finished: p.finished, finishTime: p.finishTime, place: p.place
     };
   }
-  return {
-    phase: gameState.phase, map: gameState.map, laps: gameState.laps,
-    players, countdown: gameState.countdown, raceResults: gameState.raceResults
-  };
+  return { phase: gameState.phase, map: gameState.map, laps: gameState.laps,
+           botDifficulty: gameState.botDifficulty, players, raceResults: gameState.raceResults };
 }
 
-wss.on('connection', (ws) => {
+function getClientIP(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  return forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
+}
+
+wss.on('connection', (ws, req) => {
+  const clientIP = getClientIP(req);
+  ws.clientIP = clientIP;
+
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
 
     switch (msg.type) {
+
       case 'monitor_connect': {
         monitorWs = ws;
         ws.role = 'monitor';
-        ws.send(JSON.stringify({ type: 'game_state', state: getPublicGameState() }));
+        ws.send(JSON.stringify({ type: 'game_state', state: getPublicState() }));
         break;
       }
 
       case 'player_join': {
-        const count = Object.keys(gameState.players).length;
-        if (count >= 6 || gameState.phase !== 'lobby') {
-          ws.send(JSON.stringify({ type: 'join_rejected', reason: count >= 6 ? 'full' : 'in_progress' }));
+        // Block duplicate connections from same IP
+        if (connectedIPs.has(clientIP)) {
+          ws.send(JSON.stringify({ type: 'join_rejected', reason: 'already_joined' }));
           return;
         }
+        const count = Object.keys(gameState.players).length;
+        if (count >= 6) { ws.send(JSON.stringify({ type: 'join_rejected', reason: 'full' })); return; }
+        if (gameState.phase !== 'lobby') { ws.send(JSON.stringify({ type: 'join_rejected', reason: 'in_progress' })); return; }
 
-        // Prevent multiple entries from the same phone
-        if (msg.deviceId) {
-          const isAlreadyJoined = Object.values(gameState.players).some(p => !p.isBot && p.deviceId === msg.deviceId);
-          if (isAlreadyJoined) {
-            ws.send(JSON.stringify({ type: 'join_rejected', reason: 'already_joined' }));
-            return;
-          }
-        }
         playerCounter++;
         const id = 'p' + playerCounter;
         const isAdmin = count === 0;
         if (isAdmin) adminId = id;
 
         const player = {
-          id, ws, deviceId: msg.deviceId,
-          name: msg.name || NAMES[count],
+          id, ws, isBot: false,
+          name: (msg.name || NAMES[count]).slice(0, 14),
           color: COLORS[count],
-          isAdmin, isBot: false,
+          isAdmin,
           x: 0, y: 0, angle: 0,
-          speed: 0, steering: 0,
-          gas: false, brake: false,
-          lap: 0, checkpoint: 0,
+          vx: 0, vy: 0, speed: 0,
+          steering: 0, gas: false, brake: false,
+          lap: 0, checkpoint: -1,
           finished: false, finishTime: null, place: null
         };
         gameState.players[id] = player;
+        connectedIPs.set(clientIP, id);
         ws.role = 'player';
         ws.playerId = id;
 
-        ws.send(JSON.stringify({
-          type: 'joined',
-          id, isAdmin,
-          color: player.color,
-          name: player.name,
-          state: getPublicGameState()
-        }));
-
+        ws.send(JSON.stringify({ type: 'joined', id, isAdmin, color: player.color, name: player.name, state: getPublicState() }));
         sendToMonitor({ type: 'player_joined', id, name: player.name, color: player.color, isAdmin });
-        // Notify other players
-        for (const [pid, p] of Object.entries(gameState.players)) {
-          if (pid !== id && p.ws && p.ws.readyState === WebSocket.OPEN) {
-            p.ws.send(JSON.stringify({ type: 'game_state', state: getPublicGameState() }));
-          }
-        }
-        break;
-      }
-
-      case 'add_bot': {
-        if (ws.playerId !== adminId) return;
-        const count = Object.keys(gameState.players).length;
-        if (count >= 6 || gameState.phase !== 'lobby') return;
-        
-        playerCounter++;
-        const id = 'bot' + playerCounter;
-        const diffColors = { easy: '#44FF88', medium: '#FFD700', hard: '#FF4444' };
-        const diffNames = { easy: 'Bot (Easy)', medium: 'Bot (Medium)', hard: 'Bot (Hard)' };
-        
-        const player = {
-          id, ws: null,
-          name: diffNames[msg.difficulty] || 'Bot',
-          color: diffColors[msg.difficulty] || COLORS[count],
-          isAdmin: false, isBot: true, difficulty: msg.difficulty,
-          x: 0, y: 0, angle: 0,
-          speed: 0, steering: 0,
-          gas: false, brake: false,
-          lap: 0, checkpoint: 0,
-          finished: false, finishTime: null, place: null
-        };
-        gameState.players[id] = player;
-        
-        sendToMonitor({ type: 'player_joined', id, name: player.name, color: player.color, isAdmin: false, isBot: true, difficulty: player.difficulty });
-        for (const p of Object.values(gameState.players)) {
-          if (p.ws && p.ws.readyState === WebSocket.OPEN) {
-            p.ws.send(JSON.stringify({ type: 'game_state', state: getPublicGameState() }));
-          }
-        }
-        break;
-      }
-
-      case 'remove_bot': {
-        if (ws.playerId !== adminId) return;
-        const bots = Object.values(gameState.players).filter(p => p.isBot);
-        if (bots.length > 0) {
-          const botToRemove = bots[bots.length - 1];
-          delete gameState.players[botToRemove.id];
-          sendToMonitor({ type: 'player_left', id: botToRemove.id });
-          for (const p of Object.values(gameState.players)) {
-            if (p.ws && p.ws.readyState === WebSocket.OPEN) {
-              p.ws.send(JSON.stringify({ type: 'player_left', id: botToRemove.id }));
-            }
-          }
-        }
+        broadcastPlayers({ type: 'game_state', state: getPublicState() });
         break;
       }
 
       case 'admin_settings': {
         if (ws.playerId !== adminId) return;
         if (msg.map) gameState.map = msg.map;
-        if (msg.laps) gameState.laps = msg.laps;
-        sendToMonitor({ type: 'settings_changed', map: gameState.map, laps: gameState.laps });
-        // Broadcast to all players
-        for (const p of Object.values(gameState.players)) {
-          if (p.ws && p.ws.readyState === WebSocket.OPEN) {
-            p.ws.send(JSON.stringify({ type: 'settings_changed', map: gameState.map, laps: gameState.laps }));
-          }
-        }
+        if (msg.laps) gameState.laps = parseInt(msg.laps);
+        if (msg.botDifficulty !== undefined) gameState.botDifficulty = msg.botDifficulty;
+        const upd = { type: 'settings_changed', map: gameState.map, laps: gameState.laps, botDifficulty: gameState.botDifficulty };
+        sendToMonitor(upd);
+        broadcastPlayers(upd);
         break;
       }
 
       case 'start_game': {
         if (ws.playerId !== adminId) return;
-        if (Object.keys(gameState.players).length < 1) return;
-        gameState.phase = 'countdown';
-        gameState.countdown = 3;
-        gameState.raceResults = [];
+        const humanCount = Object.keys(gameState.players).length;
+        if (humanCount < 1) return;
 
-        // Reset player positions
-        const playerList = Object.values(gameState.players);
-        playerList.forEach((p, i) => {
-          p.lap = 0; p.checkpoint = -1;
-          p.finished = false; p.finishTime = null; p.place = null;
-          p.speed = 0; p.gas = false; p.brake = false;
-          // Starting grid positions set by monitor
+        // Add bots if solo mode or if admin wants bots
+        if (gameState.botDifficulty) {
+          const botCount = Math.max(0, 3 - humanCount); // fill up to 3 total
+          for (let b = 0; b < botCount && humanCount + b < 6; b++) {
+            playerCounter++;
+            const bid = 'bot' + playerCounter;
+            const idx = humanCount + b;
+            gameState.players[bid] = {
+              id: bid, ws: null, isBot: true,
+              difficulty: gameState.botDifficulty,
+              name: 'BOT ' + NAMES[idx % NAMES.length],
+              color: COLORS[idx % COLORS.length],
+              isAdmin: false,
+              x: 0, y: 0, angle: 0,
+              vx: 0, vy: 0, speed: 0,
+              steering: 0, gas: false, brake: false,
+              lap: 0, checkpoint: -1,
+              finished: false, finishTime: null, place: null
+            };
+          }
+        }
+
+        gameState.phase = 'countdown';
+        gameState.raceResults = [];
+        Object.values(gameState.players).forEach(p => {
+          p.lap=0; p.checkpoint=-1; p.finished=false;
+          p.finishTime=null; p.place=null; p.speed=0;
         });
 
-        const stateMsg = { type: 'game_state', state: getPublicGameState() };
+        const stateMsg = { type: 'game_state', state: getPublicState() };
         sendToMonitor(stateMsg);
-        for (const p of Object.values(gameState.players)) {
-          if (p.ws && p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(stateMsg));
-        }
+        broadcastPlayers(stateMsg);
 
         let count = 3;
         const timer = setInterval(() => {
           count--;
           gameState.countdown = count;
           const cd = { type: 'countdown', value: count };
-          sendToMonitor(cd);
-          for (const p of Object.values(gameState.players)) {
-            if (p.ws && p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(cd));
-          }
+          sendToMonitor(cd); broadcastPlayers(cd);
           if (count <= 0) {
             clearInterval(timer);
             gameState.phase = 'racing';
             gameState.startTime = Date.now();
             const go = { type: 'race_start', startTime: gameState.startTime };
-            sendToMonitor(go);
-            for (const p of Object.values(gameState.players)) {
-              if (p.ws && p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(go));
-            }
+            sendToMonitor(go); broadcastPlayers(go);
           }
         }, 1000);
         break;
@@ -267,101 +196,85 @@ wss.on('connection', (ws) => {
       case 'input': {
         const p = gameState.players[ws.playerId];
         if (!p || gameState.phase !== 'racing') return;
-        if (msg.steering !== undefined) p.steering = Math.max(-1, Math.min(1, msg.steering));
-        if (msg.gas !== undefined) p.gas = msg.gas;
-        if (msg.brake !== undefined) p.brake = msg.brake;
+        p.steering = Math.max(-1, Math.min(1, msg.steering || 0));
+        p.gas   = !!msg.gas;
+        p.brake = !!msg.brake;
+        break;
+      }
+
+      case 'get_inputs': {
+        const inputs = {};
+        for (const [id, p] of Object.entries(gameState.players))
+          inputs[id] = { steering: p.steering, gas: p.gas, brake: p.brake, isBot: p.isBot, difficulty: p.difficulty };
+        sendToMonitor({ type: 'inputs', inputs });
         break;
       }
 
       case 'player_update': {
-        // Monitor sends back computed positions
         const p = gameState.players[msg.id];
         if (!p) return;
-        p.x = msg.x; p.y = msg.y; p.angle = msg.angle;
-        p.speed = msg.speed; p.lap = msg.lap; p.checkpoint = msg.checkpoint;
+        p.x=msg.x; p.y=msg.y; p.angle=msg.angle; p.speed=msg.speed;
+        p.lap=msg.lap; p.checkpoint=msg.checkpoint;
         if (msg.finished && !p.finished) {
-          p.finished = true;
-          p.finishTime = msg.finishTime;
-          const finishedCount = Object.values(gameState.players).filter(pl => pl.finished).length;
-          p.place = finishedCount;
-          gameState.raceResults.push({ id: p.id, name: p.name, color: p.color, time: p.finishTime, place: p.place });
-
-          const finishMsg = { type: 'player_finished', id: p.id, name: p.name, place: p.place, time: p.finishTime };
-          sendToMonitor(finishMsg);
-          for (const pl of Object.values(gameState.players)) {
-            if (pl.ws && pl.ws.readyState === WebSocket.OPEN) pl.ws.send(JSON.stringify(finishMsg));
-          }
-
-          if (finishedCount >= Object.keys(gameState.players).length) {
-            gameState.phase = 'finished';
-            const endMsg = { type: 'race_ended', results: gameState.raceResults };
-            sendToMonitor(endMsg);
-            for (const pl of Object.values(gameState.players)) {
-              if (pl.ws && pl.ws.readyState === WebSocket.OPEN) pl.ws.send(JSON.stringify(endMsg));
-            }
+          p.finished=true; p.finishTime=msg.finishTime;
+          const place = Object.values(gameState.players).filter(pl=>pl.finished).length;
+          p.place = place;
+          gameState.raceResults.push({ id:p.id, name:p.name, color:p.color, time:p.finishTime, place, isBot:p.isBot||false });
+          const fm = { type:'player_finished', id:p.id, name:p.name, place, time:p.finishTime, isBot:p.isBot };
+          sendToMonitor(fm); broadcastPlayers(fm);
+          if (Object.values(gameState.players).every(pl=>pl.finished)) {
+            gameState.phase='finished';
+            const em = { type:'race_ended', results:gameState.raceResults };
+            sendToMonitor(em); broadcastPlayers(em);
           }
         }
+        break;
+      }
+
+      case 'bot_input': {
+        // Monitor sends computed bot inputs back to server
+        const p = gameState.players[msg.id];
+        if (!p || !p.isBot) return;
+        p.steering = msg.steering; p.gas = msg.gas; p.brake = msg.brake;
         break;
       }
 
       case 'restart': {
         if (ws.playerId !== adminId) return;
-        gameState.phase = 'lobby';
-        gameState.raceResults = [];
-        const rst = { type: 'game_state', state: getPublicGameState() };
-        sendToMonitor(rst);
-        for (const p of Object.values(gameState.players)) {
-          if (p.ws && p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(rst));
-        }
-        break;
-      }
-
-      case 'get_inputs': {
-        // Monitor requests all player inputs each frame
-        const inputs = {};
+        // Remove bots
         for (const [id, p] of Object.entries(gameState.players)) {
-          if (!p.isBot) {
-            inputs[id] = { steering: p.steering, gas: p.gas, brake: p.brake };
-          }
+          if (p.isBot) delete gameState.players[id];
         }
-        if (monitorWs && monitorWs.readyState === WebSocket.OPEN) {
-          monitorWs.send(JSON.stringify({ type: 'inputs', inputs }));
-        }
+        gameState.phase='lobby'; gameState.raceResults=[];
+        gameState.botDifficulty=null;
+        const rst = { type:'game_state', state:getPublicState() };
+        sendToMonitor(rst); broadcastPlayers(rst);
         break;
       }
     }
   });
 
   ws.on('close', () => {
-    if (ws.role === 'monitor') { monitorWs = null; return; }
+    if (ws.role === 'monitor') { monitorWs=null; return; }
     if (ws.role === 'player' && ws.playerId) {
       const id = ws.playerId;
+      connectedIPs.delete(ws.clientIP);
       const wasAdmin = id === adminId;
       delete gameState.players[id];
-
       if (wasAdmin) {
-        const remaining = Object.keys(gameState.players);
-        if (remaining.length > 0) {
-          adminId = remaining[0];
-          gameState.players[adminId].isAdmin = true;
-          sendToPlayer(adminId, { type: 'promoted_admin' });
-        } else {
-          adminId = null;
-        }
+        const human = Object.entries(gameState.players).find(([,p])=>!p.isBot);
+        if (human) { adminId=human[0]; human[1].isAdmin=true; if(human[1].ws) human[1].ws.send(JSON.stringify({type:'promoted_admin'})); }
+        else adminId=null;
       }
-      sendToMonitor({ type: 'player_left', id });
-      for (const p of Object.values(gameState.players)) {
-        if (p.ws && p.ws.readyState === WebSocket.OPEN) {
-          p.ws.send(JSON.stringify({ type: 'player_left', id }));
-        }
-      }
+      sendToMonitor({ type:'player_left', id });
+      broadcastPlayers({ type:'player_left', id });
     }
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`\n🏁 Racing Game Server running!`);
-  console.log(`   Monitor: http://localhost:${PORT}/monitor`);
-  console.log(`   Controller: http://localhost:${PORT}/controller`);
-  console.log(`\n   For LAN play, use your local IP address.`);
+  console.log(`\n🏁 VELOCITY — Game Server`);
+  console.log(`   Monitor    → http://localhost:${PORT}/monitor`);
+  console.log(`   Controller → http://localhost:${PORT}/controller`);
+  console.log(`\n   Find your LAN IP with: ipconfig (Windows)`);
 });
