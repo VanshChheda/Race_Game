@@ -13,7 +13,7 @@ const server = http.createServer((req, res) => {
   else { res.writeHead(404); res.end('Not found'); return; }
 
   fs.readFile(filePath, (err, data) => {
-    if (err) { res.writeHead(500); res.end('Error'); return; }
+    if (err) { res.writeHead(500); res.end('Server error'); return; }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(data);
   });
@@ -21,260 +21,315 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocket.Server({ server });
 
-let gameState = {
-  phase: 'lobby',
+// ── Game State ──────────────────────────────
+let gs = {
+  phase: 'lobby',       // lobby | countdown | racing | finished
   map: 'city',
   laps: 3,
-  botDifficulty: null, // null = no bot, 'easy'|'medium'|'hard'
+  botDifficulty: null,  // null | 'easy' | 'medium' | 'hard'
   players: {},
-  countdown: 0,
-  startTime: null,
-  raceResults: []
+  raceResults: [],
 };
 
-let monitorWs = null;
-let adminId = null;
+let monitorWs  = null;
+let adminId    = null;
 let playerCounter = 0;
 
-// Track connected IPs to prevent duplicate joins
-const connectedIPs = new Map(); // ip -> playerId
+// Duplicate-join prevention: IP → playerId
+const connectedIPs = new Map();
 
 const COLORS = ['#E8192C','#0066FF','#00D4AA','#FFD600','#FF6B00','#AA44FF'];
 const NAMES  = ['Shadow','Blaze','Frost','Volt','Nova','Phantom'];
 
-function sendToMonitor(data) {
+// ── Helpers ──────────────────────────────────
+function toMonitor(data) {
   if (monitorWs && monitorWs.readyState === WebSocket.OPEN)
     monitorWs.send(JSON.stringify(data));
 }
 
-function broadcastPlayers(data) {
-  for (const p of Object.values(gameState.players)) {
+function toAllPlayers(data) {
+  const msg = JSON.stringify(data);
+  for (const p of Object.values(gs.players))
     if (p.ws && p.ws.readyState === WebSocket.OPEN)
-      p.ws.send(JSON.stringify(data));
-  }
+      p.ws.send(msg);
 }
 
-function getPublicState() {
+function toPlayer(id, data) {
+  const p = gs.players[id];
+  if (p && p.ws && p.ws.readyState === WebSocket.OPEN)
+    p.ws.send(JSON.stringify(data));
+}
+
+function publicState() {
   const players = {};
-  for (const [id, p] of Object.entries(gameState.players)) {
+  for (const [id, p] of Object.entries(gs.players)) {
     players[id] = {
-      id: p.id, name: p.name, color: p.color, isAdmin: p.isAdmin, isBot: p.isBot || false,
-      x: p.x, y: p.y, angle: p.angle, speed: p.speed,
-      lap: p.lap, checkpoint: p.checkpoint,
-      finished: p.finished, finishTime: p.finishTime, place: p.place
+      id: p.id, name: p.name, color: p.color,
+      isAdmin: p.isAdmin, isBot: !!p.isBot,
+      difficulty: p.difficulty || null,
+      // runtime fields (updated during race)
+      pos: p.pos || 0, x: p.x || 0,
+      speed: p.speed || 0, lap: p.lap || 0,
+      finished: p.finished || false,
+      finishTime: p.finishTime || null,
+      place: p.place || null,
     };
   }
-  return { phase: gameState.phase, map: gameState.map, laps: gameState.laps,
-           botDifficulty: gameState.botDifficulty, players, raceResults: gameState.raceResults };
+  return { phase: gs.phase, map: gs.map, laps: gs.laps,
+           botDifficulty: gs.botDifficulty, players, raceResults: gs.raceResults };
 }
 
 function getClientIP(req) {
-  const forwarded = req.headers['x-forwarded-for'];
-  return forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
+  const fwd = req.headers['x-forwarded-for'];
+  return fwd ? fwd.split(',')[0].trim() : (req.socket.remoteAddress || 'unknown');
 }
 
-wss.on('connection', (ws, req) => {
-  const clientIP = getClientIP(req);
-  ws.clientIP = clientIP;
+// ── Countdown helper ─────────────────────────
+function runCountdown(onGo) {
+  let count = 3;
+  const cd = { type: 'countdown', value: count };
+  toMonitor(cd); toAllPlayers(cd);
 
-  ws.on('message', (raw) => {
+  const iv = setInterval(() => {
+    count--;
+    const cd2 = { type: 'countdown', value: count };
+    toMonitor(cd2); toAllPlayers(cd2);
+    if (count <= 0) {
+      clearInterval(iv);
+      onGo();
+    }
+  }, 1000);
+}
+
+// ── WebSocket handler ─────────────────────────
+wss.on('connection', (ws, req) => {
+  const ip = getClientIP(req);
+  ws.clientIP = ip;
+
+  ws.on('message', raw => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
 
     switch (msg.type) {
 
+      // ── Monitor registers ──────────────────
       case 'monitor_connect': {
         monitorWs = ws;
         ws.role = 'monitor';
-        ws.send(JSON.stringify({ type: 'game_state', state: getPublicState() }));
+        ws.send(JSON.stringify({ type: 'game_state', state: publicState() }));
         break;
       }
 
+      // ── Player joins ───────────────────────
       case 'player_join': {
-        // Block duplicate connections from same IP
-        if (connectedIPs.has(clientIP)) {
+        // Block if race in progress
+        if (gs.phase !== 'lobby') {
+          ws.send(JSON.stringify({ type: 'join_rejected', reason: 'in_progress' }));
+          return;
+        }
+        // Block full lobby
+        const humanCount = Object.values(gs.players).filter(p => !p.isBot).length;
+        if (humanCount >= 6) {
+          ws.send(JSON.stringify({ type: 'join_rejected', reason: 'full' }));
+          return;
+        }
+        // Block same IP rejoining
+        if (connectedIPs.has(ip)) {
           ws.send(JSON.stringify({ type: 'join_rejected', reason: 'already_joined' }));
           return;
         }
-        const count = Object.keys(gameState.players).length;
-        if (count >= 6) { ws.send(JSON.stringify({ type: 'join_rejected', reason: 'full' })); return; }
-        if (gameState.phase !== 'lobby') { ws.send(JSON.stringify({ type: 'join_rejected', reason: 'in_progress' })); return; }
 
         playerCounter++;
         const id = 'p' + playerCounter;
-        const isAdmin = count === 0;
+        const isAdmin = Object.keys(gs.players).length === 0;
         if (isAdmin) adminId = id;
 
+        const colorIdx = Object.keys(gs.players).length % COLORS.length;
         const player = {
-          id, ws, isBot: false,
-          name: (msg.name || NAMES[count]).slice(0, 14),
-          color: COLORS[count],
-          isAdmin,
-          x: 0, y: 0, angle: 0,
-          vx: 0, vy: 0, speed: 0,
-          steering: 0, gas: false, brake: false,
-          lap: 0, checkpoint: -1,
-          finished: false, finishTime: null, place: null
+          id, ws,
+          name: (msg.name || NAMES[colorIdx]).slice(0, 14),
+          color: COLORS[colorIdx],
+          isAdmin, isBot: false,
+          // race state
+          pos: 0, x: 0, speed: 0, lap: 0,
+          finished: false, finishTime: null, place: null,
         };
-        gameState.players[id] = player;
-        connectedIPs.set(clientIP, id);
-        ws.role = 'player';
+        gs.players[id] = player;
+        connectedIPs.set(ip, id);
+        ws.role   = 'player';
         ws.playerId = id;
 
-        ws.send(JSON.stringify({ type: 'joined', id, isAdmin, color: player.color, name: player.name, state: getPublicState() }));
-        sendToMonitor({ type: 'player_joined', id, name: player.name, color: player.color, isAdmin });
-        broadcastPlayers({ type: 'game_state', state: getPublicState() });
+        ws.send(JSON.stringify({
+          type: 'joined', id, isAdmin,
+          color: player.color, name: player.name,
+          state: publicState(),
+        }));
+        toMonitor({ type: 'player_joined', id, name: player.name, color: player.color, isAdmin });
+        toAllPlayers({ type: 'game_state', state: publicState() });
         break;
       }
 
+      // ── Admin changes settings ─────────────
       case 'admin_settings': {
         if (ws.playerId !== adminId) return;
-        if (msg.map) gameState.map = msg.map;
-        if (msg.laps) gameState.laps = parseInt(msg.laps);
-        if (msg.botDifficulty !== undefined) gameState.botDifficulty = msg.botDifficulty;
-        const upd = { type: 'settings_changed', map: gameState.map, laps: gameState.laps, botDifficulty: gameState.botDifficulty };
-        sendToMonitor(upd);
-        broadcastPlayers(upd);
+        if (msg.map)  gs.map  = msg.map;
+        if (msg.laps) gs.laps = parseInt(msg.laps) || 3;
+        gs.botDifficulty = msg.botDifficulty || null;
+        const upd = { type: 'settings_changed', map: gs.map, laps: gs.laps, botDifficulty: gs.botDifficulty };
+        toMonitor(upd); toAllPlayers(upd);
         break;
       }
 
+      // ── Admin starts race ──────────────────
       case 'start_game': {
         if (ws.playerId !== adminId) return;
-        const humanCount = Object.keys(gameState.players).length;
-        if (humanCount < 1) return;
+        const humans = Object.values(gs.players).filter(p => !p.isBot);
+        if (humans.length < 1) return;
 
-        // Add bots if solo mode or if admin wants bots
-        if (gameState.botDifficulty) {
-          const botCount = Math.max(0, 3 - humanCount); // fill up to 3 total
-          for (let b = 0; b < botCount && humanCount + b < 6; b++) {
+        // Inject bots if solo mode
+        if (gs.botDifficulty) {
+          const need = Math.max(0, 3 - humans.length);
+          for (let b = 0; b < need && Object.keys(gs.players).length < 6; b++) {
             playerCounter++;
             const bid = 'bot' + playerCounter;
-            const idx = humanCount + b;
-            gameState.players[bid] = {
+            const idx = Object.keys(gs.players).length % COLORS.length;
+            gs.players[bid] = {
               id: bid, ws: null, isBot: true,
-              difficulty: gameState.botDifficulty,
-              name: 'BOT ' + NAMES[idx % NAMES.length],
-              color: COLORS[idx % COLORS.length],
+              difficulty: gs.botDifficulty,
+              name: `BOT·${NAMES[idx]}`,
+              color: COLORS[idx],
               isAdmin: false,
-              x: 0, y: 0, angle: 0,
-              vx: 0, vy: 0, speed: 0,
-              steering: 0, gas: false, brake: false,
-              lap: 0, checkpoint: -1,
-              finished: false, finishTime: null, place: null
+              pos: 0, x: 0, speed: 0, lap: 0,
+              finished: false, finishTime: null, place: null,
             };
           }
         }
 
-        gameState.phase = 'countdown';
-        gameState.raceResults = [];
-        Object.values(gameState.players).forEach(p => {
-          p.lap=0; p.checkpoint=-1; p.finished=false;
-          p.finishTime=null; p.place=null; p.speed=0;
+        // Reset race state
+        gs.phase = 'countdown';
+        gs.raceResults = [];
+        for (const p of Object.values(gs.players)) {
+          p.pos = 0; p.x = 0; p.speed = 0; p.lap = 0;
+          p.finished = false; p.finishTime = null; p.place = null;
+        }
+
+        const stateMsg = { type: 'game_state', state: publicState() };
+        toMonitor(stateMsg); toAllPlayers(stateMsg);
+
+        runCountdown(() => {
+          gs.phase = 'racing';
+          gs.startTime = Date.now();
+          const go = { type: 'race_start', startTime: gs.startTime };
+          toMonitor(go); toAllPlayers(go);
         });
-
-        const stateMsg = { type: 'game_state', state: getPublicState() };
-        sendToMonitor(stateMsg);
-        broadcastPlayers(stateMsg);
-
-        let count = 3;
-        const timer = setInterval(() => {
-          count--;
-          gameState.countdown = count;
-          const cd = { type: 'countdown', value: count };
-          sendToMonitor(cd); broadcastPlayers(cd);
-          if (count <= 0) {
-            clearInterval(timer);
-            gameState.phase = 'racing';
-            gameState.startTime = Date.now();
-            const go = { type: 'race_start', startTime: gameState.startTime };
-            sendToMonitor(go); broadcastPlayers(go);
-          }
-        }, 1000);
         break;
       }
 
+      // ── Phone sends input every 50ms ───────
       case 'input': {
-        const p = gameState.players[ws.playerId];
-        if (!p || gameState.phase !== 'racing') return;
-        p.steering = Math.max(-1, Math.min(1, msg.steering || 0));
-        p.gas   = !!msg.gas;
-        p.brake = !!msg.brake;
+        const p = gs.players[ws.playerId];
+        if (!p || gs.phase !== 'racing') return;
+        p._steering = Math.max(-1, Math.min(1, msg.steering || 0));
+        p._gas   = !!msg.gas;
+        p._brake = !!msg.brake;
         break;
       }
 
+      // ── Monitor polls inputs each frame ────
+      // (Monitor runs all physics including bots, so it just needs human inputs)
       case 'get_inputs': {
         const inputs = {};
-        for (const [id, p] of Object.entries(gameState.players))
-          inputs[id] = { steering: p.steering, gas: p.gas, brake: p.brake, isBot: p.isBot, difficulty: p.difficulty };
-        sendToMonitor({ type: 'inputs', inputs });
+        for (const [id, p] of Object.entries(gs.players)) {
+          inputs[id] = {
+            steering: p._steering || 0,
+            gas:      p._gas      || false,
+            brake:    p._brake    || false,
+            isBot:    p.isBot,
+            difficulty: p.difficulty || null,
+          };
+        }
+        toMonitor({ type: 'inputs', inputs });
         break;
       }
 
+      // ── Monitor reports car positions back ─
       case 'player_update': {
-        const p = gameState.players[msg.id];
+        const p = gs.players[msg.id];
         if (!p) return;
-        p.x=msg.x; p.y=msg.y; p.angle=msg.angle; p.speed=msg.speed;
-        p.lap=msg.lap; p.checkpoint=msg.checkpoint;
+        // Store latest position for public state
+        p.pos = msg.x || 0;   // track progress (0-100)
+        p.x   = msg.y || 0;   // lateral offset
+        p.speed = msg.speed || 0;
+        p.lap   = msg.lap   || 0;
+
         if (msg.finished && !p.finished) {
-          p.finished=true; p.finishTime=msg.finishTime;
-          const place = Object.values(gameState.players).filter(pl=>pl.finished).length;
+          p.finished   = true;
+          p.finishTime = msg.finishTime;
+          const place  = Object.values(gs.players).filter(pl => pl.finished).length;
           p.place = place;
-          gameState.raceResults.push({ id:p.id, name:p.name, color:p.color, time:p.finishTime, place, isBot:p.isBot||false });
-          const fm = { type:'player_finished', id:p.id, name:p.name, place, time:p.finishTime, isBot:p.isBot };
-          sendToMonitor(fm); broadcastPlayers(fm);
-          if (Object.values(gameState.players).every(pl=>pl.finished)) {
-            gameState.phase='finished';
-            const em = { type:'race_ended', results:gameState.raceResults };
-            sendToMonitor(em); broadcastPlayers(em);
+          gs.raceResults.push({
+            id: p.id, name: p.name, color: p.color,
+            time: p.finishTime, place, isBot: p.isBot || false,
+          });
+
+          const fm = { type: 'player_finished', id: p.id, name: p.name, place, time: p.finishTime, isBot: p.isBot };
+          toMonitor(fm); toAllPlayers(fm);
+
+          // Check race over
+          if (Object.values(gs.players).every(pl => pl.finished)) {
+            gs.phase = 'finished';
+            const em = { type: 'race_ended', results: gs.raceResults };
+            toMonitor(em); toAllPlayers(em);
           }
         }
         break;
       }
 
-      case 'bot_input': {
-        // Monitor sends computed bot inputs back to server
-        const p = gameState.players[msg.id];
-        if (!p || !p.isBot) return;
-        p.steering = msg.steering; p.gas = msg.gas; p.brake = msg.brake;
-        break;
-      }
-
+      // ── Admin restarts ─────────────────────
       case 'restart': {
         if (ws.playerId !== adminId) return;
         // Remove bots
-        for (const [id, p] of Object.entries(gameState.players)) {
-          if (p.isBot) delete gameState.players[id];
-        }
-        gameState.phase='lobby'; gameState.raceResults=[];
-        gameState.botDifficulty=null;
-        const rst = { type:'game_state', state:getPublicState() };
-        sendToMonitor(rst); broadcastPlayers(rst);
+        for (const [id, p] of Object.entries(gs.players))
+          if (p.isBot) delete gs.players[id];
+        gs.phase = 'lobby';
+        gs.raceResults = [];
+        gs.botDifficulty = null;
+        const rst = { type: 'game_state', state: publicState() };
+        toMonitor(rst); toAllPlayers(rst);
         break;
       }
     }
   });
 
+  // ── Disconnect ────────────────────────────
   ws.on('close', () => {
-    if (ws.role === 'monitor') { monitorWs=null; return; }
+    if (ws.role === 'monitor') { monitorWs = null; return; }
     if (ws.role === 'player' && ws.playerId) {
       const id = ws.playerId;
       connectedIPs.delete(ws.clientIP);
-      const wasAdmin = id === adminId;
-      delete gameState.players[id];
+      const wasAdmin = (id === adminId);
+      delete gs.players[id];
+
+      // Promote next human to admin
       if (wasAdmin) {
-        const human = Object.entries(gameState.players).find(([,p])=>!p.isBot);
-        if (human) { adminId=human[0]; human[1].isAdmin=true; if(human[1].ws) human[1].ws.send(JSON.stringify({type:'promoted_admin'})); }
-        else adminId=null;
+        const nextHuman = Object.values(gs.players).find(p => !p.isBot);
+        if (nextHuman) {
+          adminId = nextHuman.id;
+          nextHuman.isAdmin = true;
+          toPlayer(adminId, { type: 'promoted_admin' });
+        } else {
+          adminId = null;
+        }
       }
-      sendToMonitor({ type:'player_left', id });
-      broadcastPlayers({ type:'player_left', id });
+      toMonitor({ type: 'player_left', id });
+      toAllPlayers({ type: 'player_left', id });
     }
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`\n🏁 VELOCITY — Game Server`);
-  console.log(`   Monitor    → http://localhost:${PORT}/monitor`);
-  console.log(`   Controller → http://localhost:${PORT}/controller`);
-  console.log(`\n   Find your LAN IP with: ipconfig (Windows)`);
+  console.log('\n🏁  VELOCITY — Game Server Ready');
+  console.log(`     Monitor    →  http://localhost:${PORT}/monitor`);
+  console.log(`     Controller →  http://localhost:${PORT}/controller`);
+  console.log('\n     For LAN: open cmd → ipconfig → use IPv4 address');
 });
